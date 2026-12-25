@@ -11,13 +11,9 @@ overrides:
   css-select@6: ^7.0.0
   css-what@7: ^8.1.0
   ws@8: ^8.23.0
-  tmp: ^0.2.6
-  uuid: ^11.1.1
   qs: ^6.16.1
   undici@7: ^7.30.1
-  lighthouse@12.6.1: ^13.5.0
   get-uri>basic-ftp: ^6.2.3
-  '@lhci/cli>proxy-agent': ^8.0.1
   '@opentelemetry/api': 1.9.0
 
 importers:
@@ -3898,8 +3894,8 @@ packages:
     resolution: {integrity: sha512-pMZTvIkT1d+TFGvDOqodOclx0QWkkgi6Tdoa8gC8ffGAAqz9pzPTZWAybbsHHoED/ztMtkv/VoYTYyShUn81hA==}
     engines: {node: '>= 0.4.0'}
 
-  uuid@11.1.1:
-    resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
   vary@1.1.2:
@@ -5038,7 +5034,7 @@ snapshots:
       lighthouse-logger: 1.2.0(supports-color@10.2.2)
       open: 8.4.2
       proxy-agent: 8.0.2(supports-color@10.2.2)
-      uuid: 11.1.1
+      uuid: 14.0.3
       yargs: 15.4.1
       yargs-parser: 13.1.2
     transitivePeerDependencies:
@@ -8024,7 +8020,7 @@ snapshots:
 
   utils-merge@1.0.1: {}
 
-  uuid@11.1.1: {}
+  uuid@14.0.3: {}
 
   vary@1.1.2: {}
 
