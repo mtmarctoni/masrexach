@@ -14,6 +14,7 @@ afterEach(() => {
 
 type Remote = {
   release?: { draft: boolean; prerelease: boolean } | null;
+  releaseError?: string;
   commit?: string;
   compare?: string;
 };
@@ -22,7 +23,12 @@ type Remote = {
 // from `remote`, and logs every argument list it receives.
 function resolve(
   tag: string,
-  { release = { draft: false, prerelease: false }, commit = SHA, compare = "ahead" }: Remote = {},
+  {
+    release = { draft: false, prerelease: false },
+    releaseError = "gh: Not Found (HTTP 404)",
+    commit = SHA,
+    compare = "ahead",
+  }: Remote = {},
   expectedSha?: string,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "resolve-release-test-"));
@@ -34,7 +40,7 @@ function resolve(
     `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "${log}"
 case "$*" in
-  *releases/tags/*) ${release ? `echo '${JSON.stringify(release)}'` : 'echo "HTTP 404" >&2; exit 1'} ;;
+  *releases/tags/*) ${release ? `echo '${JSON.stringify(release)}'` : `echo '${releaseError}' >&2; exit 1`} ;;
   *commits/*) echo '${commit}' ;;
   *compare/*) echo '${compare}' ;;
   *) exit 2 ;;
@@ -89,6 +95,18 @@ describe("resolve-release.sh", () => {
     const { status, stderr } = resolve("v1.2.3", { release: null });
     expect(status).toBe(1);
     expect(stderr).toMatch(/release/i);
+    expect(stderr).toContain("HTTP 404");
+  });
+
+  it("shows GitHub's own error when the release cannot be read", () => {
+    const { status, stdout, stderr } = resolve("v1.2.3", {
+      release: null,
+      releaseError: "gh: Bad credentials (HTTP 401)",
+    });
+    expect(status).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Bad credentials (HTTP 401)");
+    expect(stderr).not.toMatch(/no GitHub release found/);
   });
 
   it.each([

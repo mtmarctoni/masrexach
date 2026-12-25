@@ -35,8 +35,8 @@ if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   fail "release tag '$TAG' is not a stable vMAJOR.MINOR.PATCH tag"
 fi
 
-RELEASE=$(gh_api "repos/$REPO/releases/tags/$TAG" --jq '{draft, prerelease}' 2>/dev/null) ||
-  fail "no GitHub release found for tag $TAG"
+RELEASE=$(gh_api "repos/$REPO/releases/tags/$TAG" --jq '{draft, prerelease}') ||
+  fail "could not read the GitHub release for tag $TAG"
 if ! echo "$RELEASE" | jq -e '.draft == false and .prerelease == false' >/dev/null; then
   fail "the GitHub release for $TAG is a draft or prerelease"
 fi
