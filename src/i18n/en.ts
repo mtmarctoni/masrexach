@@ -187,6 +187,11 @@ const en: TranslationContent = {
       },
     ],
   },
+  notFound: {
+    heading: "Page not found",
+    message:
+      "The page you are looking for does not exist or has moved. Return to the artist's work.",
+  },
   constants: {
     copyright: "All works are © of the artist Antoni Mas Rexach.",
     copyright2: "They may not be reproduced, under any circumstances, without his express consent.",

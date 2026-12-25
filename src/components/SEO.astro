@@ -23,9 +23,11 @@ const canIndex = indexable ?? isIndexablePath(path);
 
 // siteUrl is empty for preview builds (host unknown at build time), so
 // canonical/hreflang/OG absolute-URL tags are skipped there — the pages are
-// noindex anyway.
-const canonical = siteUrl ? localizedUrl(locale, path) : undefined;
-const alternates = siteUrl ? alternatePaths(locale, path) : undefined;
+// noindex anyway. Error pages (indexable={false}) have no address of their own,
+// so they get no canonical, hreflang or og:url either.
+const hasAddress = siteUrl !== "" && indexable !== false;
+const canonical = hasAddress ? localizedUrl(locale, path) : undefined;
+const alternates = hasAddress ? alternatePaths(locale, path) : undefined;
 const image = siteUrl ? new URL(ogImage.path, siteUrl).href : undefined;
 ---
 

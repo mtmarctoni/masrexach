@@ -75,6 +75,28 @@ try {
     assert.equal(response.status, 404, path);
   }
 
+  // A missing page answers in the language of its URL; unknown prefixes get Spanish.
+  for (const [path, lang, heading, catalogue] of [
+    ["/missing-page/", "es", "Página no encontrada", "/catalogo/"],
+    ["/ca/missing-page/", "ca", "Pàgina no trobada", "/ca/catalogo/"],
+    ["/en/missing-page/", "en", "Page not found", "/en/catalogo/"],
+    ["/fr/missing-page/", "es", "Página no encontrada", "/catalogo/"],
+    ["/catalogo/unknown/", "es", "Página no encontrada", "/catalogo/"],
+    ["/ca/catalogo/unknown/", "ca", "Pàgina no trobada", "/ca/catalogo/"],
+    ["/en/catalogo/unknown/", "en", "Page not found", "/en/catalogo/"],
+    ["/fr/catalogo/unknown/", "es", "Página no encontrada", "/catalogo/"],
+  ]) {
+    const response = await server.fetch(path, { redirect: "manual" });
+    assert.equal(response.status, 404, path);
+    const html = await response.text();
+    assert.ok(html.includes(`<html lang="${lang}"`), `wrong language: ${path}`);
+    const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1].trim();
+    assert.equal(h1, heading, path);
+    const main = html.match(/<main[\s\S]*<\/main>/)?.[0] ?? "";
+    assert.ok(main.includes(`href="${catalogue}"`), `wrong catalogue link: ${path}`);
+    assert.match(html, /<meta name="robots" content="noindex, nofollow"/, path);
+  }
+
   const { artworks } = await import("../src/data/artworks.ts");
   // All 75 previously published catalogue URLs must reach a real page in one
   // hop. Also exercise slashless requests, HEAD, and query preservation.

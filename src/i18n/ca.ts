@@ -188,6 +188,10 @@ const ca: TranslationContent = {
       },
     ],
   },
+  notFound: {
+    heading: "Pàgina no trobada",
+    message: "La pàgina que cerques no existeix o s'ha mogut. Torna a l'obra de l'artista.",
+  },
   constants: {
     copyright: "Tots els treballs són © de l'artista Antoni Mas Rexach.",
     copyright2: "No es poden reproduir, sota cap concepte, sense el seu exprés consentiment.",

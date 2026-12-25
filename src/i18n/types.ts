@@ -107,6 +107,10 @@ export interface TranslationContent {
     heading: string;
     sections: LegalSection[];
   };
+  notFound: {
+    heading: string;
+    message: string;
+  };
   constants: {
     copyright: string;
     copyright2: string;
