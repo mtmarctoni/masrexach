@@ -12,7 +12,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const formStrings = JSON.stringify({ success: "Sent", error: "Not sent", submit: "Send" });
+const formStrings = JSON.stringify({
+  required: "Required",
+  invalidEmail: "Invalid address",
+  success: "Sent",
+  error: "Not sent",
+  submit: "Send",
+});
 
 function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = formStrings) {
   const artworkInput = { value: "" };
@@ -26,11 +32,16 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     "[data-contact-artwork-caption]": artworkCaption,
   };
   const fields = ["name", "email", "message"].map((name) => ({
+    name,
     value: name === "email" ? "visitor@example.com" : "Visitor enquiry",
+    hint: "",
     getAttribute: () => name,
-    setCustomValidity: vi.fn(),
+    setCustomValidity(text: string) {
+      this.hint = text;
+    },
     addEventListener: vi.fn(),
   }));
+  const shownHints: string[] = [];
   let submitHandler: (event: { preventDefault(): void }) => Promise<void>;
   const form = {
     dataset: {
@@ -53,7 +64,12 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     addEventListener: (_name: string, handler: typeof submitHandler) => {
       submitHandler = handler;
     },
-    reportValidity: () => true,
+    // Like a browser: shows the hint of the first wrong field, if there is one.
+    reportValidity: () => {
+      const wrong = fields.find((field) => field.hint);
+      if (wrong) shownHints.push(`${wrong.name}: ${wrong.hint}`);
+      return !wrong;
+    },
     reset: () => {
       artworkInput.value = "";
     },
@@ -97,6 +113,10 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     status,
     colours,
     submitButton,
+    shownHints,
+    fill: (name: string, value: string) => {
+      for (const field of fields) if (field.name === name) field.value = value;
+    },
     submit: () => submitHandler({ preventDefault: vi.fn() }),
   };
 }
@@ -167,6 +187,24 @@ describe("sending", () => {
     expect(form.status.textContent).toBe("Sent");
     expect([...form.colours]).toEqual(["text-accent-strong"]);
     expect(form.submitButton).toEqual({ textContent: "Send", disabled: false });
+  });
+
+  it.each([
+    ["name", "", "name: Required"],
+    ["email", "", "email: Invalid address"],
+    ["email", "ana@gmail", "email: Invalid address"],
+    ["message", "  ", "message: Required"],
+  ])("shows a hint and sends nothing when %s is %j", async (name, value, hint) => {
+    const form = setup("");
+    form.fill(name, value);
+    await form.submit();
+    expect(form.shownHints).toEqual([hint]);
+    expect(sendContact).not.toHaveBeenCalled();
+
+    form.fill(name, name === "email" ? "ana@gmail.com" : "Ana");
+    await form.submit();
+    expect(form.shownHints).toEqual([hint]);
+    expect(sendContact).toHaveBeenCalledOnce();
   });
 
   it("still sends when the texts of the form are broken", async () => {

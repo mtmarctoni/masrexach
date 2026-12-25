@@ -127,7 +127,9 @@ export function initContactForm(): void {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!validate() || !form.reportValidity()) return;
+    // Always ask the browser too: only reportValidity() shows the hints.
+    const valid = validate();
+    if (!form.reportValidity() || !valid) return;
     setStatus("sending");
     try {
       const { error: actionError } = await actions.sendContact(new FormData(form));
