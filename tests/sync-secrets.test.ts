@@ -27,11 +27,13 @@ function run(
     github,
     worker = [],
     vars = {},
+    varsContext = JSON.stringify(vars),
     env = { GITHUB_ACTIONS: "true" },
   }: {
     github: Record<string, string>;
     worker?: string[];
     vars?: Record<string, unknown>;
+    varsContext?: string;
     env?: Record<string, string>;
   },
 ) {
@@ -60,12 +62,13 @@ esac
       ...process.env,
       GITHUB_ACTIONS: "",
       ALLOW_LOCAL_DEPLOY: "",
+      REQUIRE_CONTACT_CONFIG: "",
       ...env,
       WRANGLER_BIN: fake,
       TMPDIR: dir,
       RUNNER_TEMP: "",
       SECRETS_CONTEXT: JSON.stringify(github),
-      VARS_CONTEXT: JSON.stringify(vars),
+      VARS_CONTEXT: varsContext,
     },
   });
   const deployArgsPath = join(dir, "deploy-args");
@@ -223,6 +226,91 @@ describe("deploy.sh", () => {
     const { status, deployArgs } = run("deploy.sh", [], { github: { NPM_TOKEN: "npm" } });
     expect(status).toBe(0);
     expect(deployArgs).not.toContain("--secrets-file");
+  });
+});
+
+describe("deploy.sh contact settings", () => {
+  const required = { GITHUB_ACTIONS: "true", REQUIRE_CONTACT_CONFIG: "1" };
+  const vars = {
+    CONTACT_FROM_EMAIL: "sender@example.com",
+    CONTACT_TO_EMAIL: "private-recipient@example.com",
+  };
+
+  it("deploys when every required setting is present", () => {
+    const { status, deployArgs, uploaded } = run("deploy.sh", [], {
+      github: allSecrets,
+      vars,
+      env: required,
+    });
+    expect(status).toBe(0);
+    expect(deployArgs).toContain("CONTACT_FROM_EMAIL:sender@example.com");
+    expect(deployArgs).toContain("CONTACT_TO_EMAIL:private-recipient@example.com");
+    expect(uploaded).toEqual({ RESEND_API_KEY: "re_123" });
+  });
+
+  it.each([
+    ["an absent variable", allSecrets, { ...vars, CONTACT_FROM_EMAIL: undefined }, "FROM_EMAIL"],
+    ["an empty variable", allSecrets, { ...vars, CONTACT_TO_EMAIL: "" }, "TO_EMAIL"],
+    ["an absent secret", { NPM_TOKEN: "npm" }, vars, "RESEND_API_KEY"],
+    ["an empty secret", { RESEND_API_KEY: "" }, vars, "RESEND_API_KEY"],
+    // Skipped as a var because of the collision, and not a managed secret.
+    [
+      "a variable shadowed by a secret",
+      { ...allSecrets, CONTACT_TO_EMAIL: "secret@example.com" },
+      vars,
+      "TO_EMAIL",
+    ],
+  ])("stops before wrangler on %s and names only that setting", (_, github, given, missing) => {
+    const { status, deployArgs, stdout, stderr } = run("deploy.sh", [], {
+      github,
+      vars: given,
+      env: required,
+    });
+    expect(status).toBe(1);
+    expect(deployArgs).toBeUndefined();
+    const error = stderr.split("\n").find((line) => line.startsWith("ERROR:")) ?? "";
+    const names = ["CONTACT_FROM_EMAIL", "CONTACT_TO_EMAIL", "RESEND_API_KEY"];
+    expect(names.filter((name) => error.includes(name))).toEqual(
+      names.filter((name) => name.endsWith(missing)),
+    );
+    for (const value of [...Object.values(vars), "secret@example.com", "re_123"]) {
+      expect(stdout + stderr).not.toContain(value);
+    }
+  });
+
+  it("names every setting when none is configured", () => {
+    const { status, deployArgs, stderr } = run("deploy.sh", [], {
+      github: {},
+      varsContext: "",
+      env: required,
+    });
+    expect(status).toBe(1);
+    expect(deployArgs).toBeUndefined();
+    expect(stderr).toContain("CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY");
+  });
+
+  it.each(["", "1"])(
+    "stops on invalid variables JSON without printing it (REQUIRE_CONTACT_CONFIG=%j)",
+    (flag) => {
+      for (const varsContext of ['{"CONTACT_TO_EMAIL":"private@example.com"', '"private-text"']) {
+        const { status, deployArgs, stdout, stderr } = run("deploy.sh", [], {
+          github: allSecrets,
+          varsContext,
+          env: { ...required, REQUIRE_CONTACT_CONFIG: flag },
+        });
+        expect(status).toBe(1);
+        expect(deployArgs).toBeUndefined();
+        expect(stderr).toContain("VARS_CONTEXT");
+        expect(stdout + stderr).not.toContain("private");
+      }
+    },
+  );
+
+  it("still deploys without contact settings when they are not required (staging)", () => {
+    const { status, deployArgs } = run("deploy.sh", [], { github: {} });
+    expect(status).toBe(0);
+    expect(deployArgs).toContain("deploy");
+    expect(deployArgs).not.toContain("--var");
   });
 });
 

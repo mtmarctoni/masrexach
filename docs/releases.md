@@ -93,6 +93,12 @@ GitHub Variables as runtime Worker vars. New runtime variables must be explicitl
 added to its allowlist. Build-time `PUBLIC_*` values and workflow credentials are
 not forwarded. Populated same-name secrets take precedence over vars.
 
+A production deploy, including a rollback, stops before it changes anything if
+`CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL` or the `RESEND_API_KEY` secret has no
+usable value in GitHub. The error names what is missing, never a value. A
+`CONTACT_*` variable that shares its name with a secret counts as missing. Set
+the value in GitHub and re-run the job. Staging does not require these settings.
+
 Deployment summaries log variable names, not values. Values stay in CLI `--var`
 arguments, which the pinned Wrangler version hides in its binding summary; a
 local dry-run regression test checks that behavior. Do not move contact values
