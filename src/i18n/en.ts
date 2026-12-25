@@ -51,11 +51,9 @@ const en: TranslationContent = {
     statusAvailable: "Available",
     statusSold: "Sold",
     statusNfs: "Not available",
-    viewWork: "View work",
   },
   artwork: {
     inquireCta: "Inquire about this work",
-    statusLabel: "Status",
     backToCatalog: "Back to paintings",
     previousWork: "Previous work",
     nextWork: "Next work",
@@ -196,9 +194,7 @@ const en: TranslationContent = {
   a11y: {
     skipToContent: "Skip to content",
     openMenu: "Open menu",
-    closeMenu: "Close menu",
     langSwitcher: "Change language",
-    currentLocale: "Current language: {lang}",
     footerNav: "Footer navigation",
   },
 };
