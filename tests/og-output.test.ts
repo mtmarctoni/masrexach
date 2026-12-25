@@ -122,6 +122,7 @@ describe.runIf(process.env.OG_VERIFY_BUILD === "1")("built sharing cards", () =>
     for (const locale of locales) {
       const descriptions = new Set<string>();
       const sectionTitles = new Set<string>();
+      const titles = new Set<string>();
       const prefix = locale === "es" ? "" : locale;
       for (const path of paths) {
         const publicPath = `/${[prefix, path].filter(Boolean).join("/")}${prefix || path ? "/" : ""}`;
@@ -135,6 +136,7 @@ describe.runIf(process.env.OG_VERIFY_BUILD === "1")("built sharing cards", () =>
         expect(meta.description).toBeTruthy();
         descriptions.add(meta.description);
         if (sections.includes(path)) sectionTitles.add(title);
+        titles.add(title);
         expect(meta["og:title"]).toBe(title);
         expect(meta["twitter:title"]).toBe(title);
         expect(meta["og:description"]).toBe(meta.description);
@@ -220,9 +222,10 @@ describe.runIf(process.env.OG_VERIFY_BUILD === "1")("built sharing cards", () =>
           }
         }
       }
-      // Distinct paintings may intentionally share their original title (Orient, Tiestos).
       expect(sectionTitles.size).toBe(sections.length);
       expect(descriptions.size).toBe(paths.length);
+      // Paintings may share a displayed name (Orient, Tiestos), but not a page title.
+      expect(titles.size).toBe(paths.length);
     }
     if (buildType === "Production") expect(indexableCanonicals).toEqual(sitemap);
 
@@ -235,6 +238,26 @@ describe.runIf(process.env.OG_VERIFY_BUILD === "1")("built sharing cards", () =>
         const pathname = new URL(href, "https://example.test").pathname;
         expect(documents.has(pathname), `${page} links to ${href}`).toBe(true);
       }
+    }
+  });
+
+  it("keeps error pages out of search without pointing at another page", async () => {
+    for (const [file, locale] of [
+      ["404.html", "es"],
+      ["ca/404/index.html", "ca"],
+      ["en/404/index.html", "en"],
+      ["500.html", "es"],
+    ]) {
+      const html = await readFile(join(output, file), "utf8");
+      const meta = metadata(html);
+      expect(html, file).toContain(`<html lang="${locale}"`);
+      expect(meta.robots, file).toBe("noindex, nofollow");
+      expect(meta["og:url"], file).toBeUndefined();
+      expect(html, file).not.toMatch(/<link[^>]*rel="(?:canonical|alternate)"/);
+    }
+    for (const name of await readdir(output)) {
+      if (!/^sitemap.*\.xml$/.test(name)) continue;
+      expect(await readFile(join(output, name), "utf8")).not.toMatch(/\/(?:404|500)/);
     }
   });
 });
