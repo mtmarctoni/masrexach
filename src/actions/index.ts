@@ -39,7 +39,14 @@ export const server = {
     input: z.object({
       name: z.string().trim().min(1).max(200),
       email: z.email().trim().max(320),
-      message: z.string().trim().min(1).max(4000),
+      // Browsers send a line break as CRLF, but `maxlength` in the form counts
+      // it as one character. Normalize first, so both limits agree.
+      message: z
+        .string()
+        .trim()
+        .overwrite((v) => v.replace(/\r\n/g, "\n"))
+        .min(1)
+        .max(4000),
       company: z.string().max(0).optional(),
       artwork: z.string().trim().max(100).optional(),
       lang: z.enum(["es", "ca", "en"]).optional(),
