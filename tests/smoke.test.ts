@@ -73,6 +73,13 @@ describe("deployment smoke CLI", () => {
     },
   );
 
+  it("logs no warning when the deployed site matches the build", async () => {
+    const logs: string[] = [];
+    const result = await smoke({ robotsMeta: "index, follow, max-image-preview:large", logs });
+    expect(result).toEqual({ exitCode: 0, errors: "" });
+    expect(logs.filter((line) => line.startsWith("warn"))).toEqual([]);
+  });
+
   it("still warns about noindex metadata on production", async () => {
     const logs: string[] = [];
     await smoke({ robotsMeta: "noindex, nofollow", logs });

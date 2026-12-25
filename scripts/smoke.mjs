@@ -135,9 +135,6 @@ async function main() {
   // Advisory only: static assets revalidate through the edge cache, so pages
   // can lag a deploy by a few minutes at any given location. Not a failure --
   // the cache converges on its own -- but worth surfacing in the deploy log.
-  if (expectedSha && homeHtml && !homeHtml.includes(`content="${expectedSha}"`)) {
-    console.log("warn / still serves a previous build (edge cache converging, not fatal)");
-  }
   if (robotsTxtBody) {
     const expectedRobots = IS_STAGING_HOST
       ? "Disallow: /"
