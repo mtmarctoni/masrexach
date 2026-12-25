@@ -75,11 +75,9 @@ export interface TranslationContent {
     statusAvailable: string;
     statusSold: string;
     statusNfs: string;
-    viewWork: string;
   };
   artwork: {
     inquireCta: string;
-    statusLabel: string;
     backToCatalog: string;
     previousWork: string;
     nextWork: string;
@@ -116,9 +114,7 @@ export interface TranslationContent {
   a11y: {
     skipToContent: string;
     openMenu: string;
-    closeMenu: string;
     langSwitcher: string;
-    currentLocale: string;
     footerNav: string;
   };
 }
