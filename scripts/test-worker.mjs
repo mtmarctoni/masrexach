@@ -2,7 +2,7 @@
 // Integration test for the built Worker. No Cloudflare account or email
 // credentials are used. Run after `pnpm build`, for each build environment.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -125,6 +125,17 @@ try {
     assert.equal(page.headers.get("X-Frame-Options"), "DENY", path);
     assert.equal(page.headers.get("Cache-Control"), "public, max-age=3600", path);
     assert.equal(page.headers.get("X-Robots-Tag"), staging ? "noindex, nofollow" : null, path);
+  }
+
+  // Assets also match the /* rule. Without a detach line in _headers, Cloudflare
+  // joins both values and browsers use the first, one-hour max-age.
+  for (const directory of ["_astro", "assets/og"]) {
+    const entries = await readdir(join("dist/client", directory), { withFileTypes: true });
+    const file = entries.find((entry) => entry.isFile())?.name;
+    const path = `/${directory}/${file}`;
+    const asset = await server.fetch(path);
+    assert.equal(asset.status, 200, path);
+    assert.equal(asset.headers.get("Cache-Control"), "public, max-age=31536000, immutable", path);
   }
 
   async function submit(ip) {

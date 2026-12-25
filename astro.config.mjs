@@ -42,10 +42,14 @@ function envAwareHeaders() {
           ...(IS_PRODUCTION ? [] : ["  X-Robots-Tag: noindex, nofollow"]),
           "  Cache-Control: public, max-age=3600",
           "",
+          // Drop the value inherited from /* first: Cloudflare joins the headers
+          // of all matching rules, and browsers use the first max-age.
           "/_astro/*",
+          "  ! Cache-Control",
           "  Cache-Control: public, max-age=31536000, immutable",
           "",
           "/assets/*",
+          "  ! Cache-Control",
           "  Cache-Control: public, max-age=31536000, immutable",
           "",
         ];
