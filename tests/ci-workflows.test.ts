@@ -124,3 +124,24 @@ it("offers the configured full Lighthouse audit and shares Slow 4G settings with
   // Reading the routine configuration must not change the on-disk full audit.
   expect(JSON.parse(readFileSync(".lighthouserc.json", "utf8"))).toEqual(config);
 });
+
+it("runs every built-page test on the production build, before staging overwrites it", () => {
+  const steps: { name?: string; run?: string; env?: Record<string, string> }[] =
+    workflow("ci").jobs.quality.steps;
+  const position = (name: string) => steps.findIndex((step) => step.name === name);
+  const index = position("Verify built production pages");
+  expect(index).toBeGreaterThan(position("Build"));
+  expect(index).toBeLessThan(position("Build and verify staging Worker"));
+  expect(steps[index].env).toEqual({
+    PUBLIC_BUILD_TYPE: "Production",
+    THUMBNAIL_VERIFY_BUILD: "1",
+    FONT_VERIFY_BUILD: "1",
+  });
+  // A new test that needs a finished build must be added to the step by name.
+  const builtPageTests = readdirSync("tests")
+    .map((file) => `tests/${file}`)
+    .filter((file) =>
+      /process\.env\.(THUMBNAIL|FONT)_VERIFY_BUILD/.test(readFileSync(file, "utf8")),
+    );
+  expect(steps[index].run?.match(/tests\/\S+/g)?.sort()).toEqual(builtPageTests.sort());
+});
