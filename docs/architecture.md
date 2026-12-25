@@ -70,6 +70,9 @@ send, but optional during builds/local browsing. They resolve server-side at
 runtime. `src/lib/email.ts` sends an owner notification and a localized courtesy
 confirmation, escapes user content in HTML, and normalizes subject whitespace.
 Notification failure fails the submission; confirmation failure does not.
+Each email gets at most two attempts of 10 seconds, with one idempotency key.
+HTTP 429, 5xx, network errors, and timeouts are retried. A failed email logs only
+its type and the HTTP status, `timeout`, or `network error`, never personal data.
 Configured manual testing sends real email; use a test inbox and isolated keys.
 
 ## SEO, indexing, and social cards

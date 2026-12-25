@@ -29,12 +29,15 @@ const confirmStrings: ConfirmationStrings = {
 };
 
 let fetchSpy: ReturnType<typeof vi.fn>;
+let errorLog: ReturnType<typeof vi.spyOn>;
 
 const bodyOf = (call: number) => JSON.parse(fetchSpy.mock.calls[call][1].body);
+const keyOf = (call: number) => fetchSpy.mock.calls[call][1].headers["Idempotency-Key"];
 
 beforeEach(() => {
   fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200 });
   vi.stubGlobal("fetch", fetchSpy);
+  errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -128,6 +131,55 @@ describe("sendContactNotification", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     // One backoff between the two attempts, none after the last failure.
     expect(sleepSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once on a network error then succeeds", async () => {
+    fetchSpy.mockRejectedValueOnce(new TypeError("connection reset"));
+
+    await sendContactNotification(config, lead);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after a second network error", async () => {
+    fetchSpy.mockRejectedValue(new TypeError("connection reset"));
+
+    await expect(sendContactNotification(config, lead)).rejects.toThrow(
+      "Resend request failed: network error",
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives each attempt its own time limit and retries a stalled one", async () => {
+    const limits: AbortController[] = [];
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const limit = new AbortController();
+      limits.push(limit);
+      return limit.signal;
+    });
+    // The first request never answers: only its own signal can end it.
+    fetchSpy.mockImplementationOnce(
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason));
+          limits[0].abort(new DOMException("timed out", "TimeoutError"));
+        }),
+    );
+
+    await sendContactNotification(config, lead);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(timeoutSpy.mock.calls).toEqual([[10_000], [10_000]]);
+    expect(fetchSpy.mock.calls[1][1].signal).toBe(limits[1].signal);
+    expect(limits[1].signal.aborted).toBe(false);
+  });
+
+  it("reuses one idempotency key for every attempt of the same email", async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 502 });
+
+    await sendContactNotification(config, lead);
+
+    expect(keyOf(0)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keyOf(1)).toBe(keyOf(0));
   });
 });
 
@@ -242,5 +294,51 @@ describe("sendContactEmails", () => {
     });
 
     await expect(Promise.all(deferred)).resolves.toBeDefined();
+  });
+
+  it("gives the two emails different idempotency keys", async () => {
+    await sendContactEmails(config, lead, confirmStrings);
+
+    expect(keyOf(0)).toBeDefined();
+    expect(keyOf(1)).toBeDefined();
+    expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+});
+
+describe("failure log", () => {
+  const timedOut = () => {
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    fetchSpy.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+  };
+
+  // Error texts carry the lead here to prove that they never reach the log.
+  it.each([
+    ["HTTP 422", () => fetchSpy.mockResolvedValue({ ok: false, status: 422 })],
+    ["network error", () => fetchSpy.mockRejectedValue(new TypeError(JSON.stringify(lead)))],
+    ["timeout", timedOut],
+  ])("records a failed owner notification as %s only", async (reason, fail) => {
+    fail();
+
+    await expect(sendContactEmails(config, lead, confirmStrings)).rejects.toThrow();
+
+    expect(errorLog.mock.calls).toEqual([[`Contact email failed: notification, ${reason}`]]);
+  });
+
+  it("records a failed confirmation without failing the submission", async () => {
+    fetchSpy
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValue({ ok: false, status: 422 });
+
+    await sendContactEmails(config, lead, confirmStrings);
+
+    expect(errorLog.mock.calls).toEqual([["Contact email failed: confirmation, HTTP 422"]]);
+  });
+
+  it("stays silent when a retry succeeds", async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 502 });
+
+    await sendContactEmails(config, lead, confirmStrings);
+
+    expect(errorLog).not.toHaveBeenCalled();
   });
 });

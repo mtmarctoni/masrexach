@@ -2,6 +2,7 @@ const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
 const MAX_ATTEMPTS = 2;
 const RETRY_BASE_MS = 300;
+const ATTEMPT_TIMEOUT_MS = 10_000;
 
 export interface ContactLead {
   name: string;
@@ -55,29 +56,51 @@ const paragraphs = (text: string) =>
     .map((line) => `<p style="margin:12px 0 0">${esc(line) || "&nbsp;"}</p>`)
     .join("\n");
 
-async function sendEmail(config: EmailConfig, payload: EmailPayload): Promise<void> {
-  let lastStatus: number | undefined;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const res = await fetch(RESEND_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
+async function sendEmail(
+  type: "notification" | "confirmation",
+  config: EmailConfig,
+  payload: EmailPayload,
+): Promise<void> {
+  const body = JSON.stringify(payload);
+  // Resend may accept an email and still answer 5xx, or lose the connection.
+  // With the same key on each attempt it does not send that email twice.
+  const idempotencyKey = crypto.randomUUID();
+  let reason = "";
 
-    if (res.ok) return;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const signal = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS);
+    try {
+      const res = await fetch(RESEND_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.apiKey}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body,
+        signal,
+      });
 
-    lastStatus = res.status;
-    const retryable = res.status === 429 || res.status >= 500;
-    const isLastAttempt = attempt === MAX_ATTEMPTS - 1;
-    if (!retryable || isLastAttempt) break;
+      if (res.ok) return;
 
-    await new Promise((r) => setTimeout(r, RETRY_BASE_MS * (attempt + 1)));
+      // A 409 on the retry means that Resend still works on the first attempt.
+      // The outcome is unknown, so it counts as a failure: a second message
+      // from the visitor is better than a lost one.
+      reason = `HTTP ${res.status}`;
+      if (res.status !== 429 && res.status < 500) break;
+    } catch {
+      reason = signal.aborted ? "timeout" : "network error";
+    }
+
+    if (attempt < MAX_ATTEMPTS) {
+      await new Promise((r) => setTimeout(r, RETRY_BASE_MS * attempt));
+    }
   }
 
-  throw new Error(lastStatus ? `Resend returned ${lastStatus}` : "Resend request failed");
+  // Never log the payload, a key or the caught error: they can hold private data.
+  // biome-ignore lint/suspicious/noConsole: the only trace the owner has of a failed email.
+  console.error(`Contact email failed: ${type}, ${reason}`);
+  throw new Error(`Resend request failed: ${reason}`);
 }
 
 /** The lead itself, to the site owner. Replying goes straight to the sender. */
@@ -100,7 +123,7 @@ export function sendContactNotification(config: EmailConfig, lead: ContactLead):
     .filter(Boolean)
     .join("\n");
 
-  return sendEmail(config, {
+  return sendEmail("notification", config, {
     from: config.from,
     to: [config.to],
     reply_to: [lead.email],
@@ -153,7 +176,7 @@ export function sendContactConfirmation(
     .filter(Boolean)
     .join("\n");
 
-  return sendEmail(config, {
+  return sendEmail("confirmation", config, {
     from: config.from,
     to: [lead.email],
     subject: oneLine(strings.subject),
@@ -178,6 +201,7 @@ export async function sendContactEmails(
 ): Promise<void> {
   await sendContactNotification(config, lead);
 
+  // sendEmail() has already logged the failure.
   const confirmation = sendContactConfirmation(config, lead, strings).catch(() => {});
 
   if (waitUntil) {
