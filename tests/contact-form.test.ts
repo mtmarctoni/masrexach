@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { artworks } from "../src/data/artworks";
 import { initContactForm } from "../src/scripts/contact-form";
 
-const { sendContact } = vi.hoisted(() => ({ sendContact: vi.fn(async (_data: FormData) => ({})) }));
+const { sendContact } = vi.hoisted(() => ({
+  sendContact: vi.fn(async (_data: FormData): Promise<{ error?: Error }> => ({})),
+}));
 vi.mock("astro:actions", () => ({ actions: { sendContact } }));
 
 afterEach(() => {
@@ -10,7 +12,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function setup(query: string, locale: "es" | "ca" | "en" = "es") {
+const formStrings = JSON.stringify({ success: "Sent", error: "Not sent", submit: "Send" });
+
+function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = formStrings) {
   const artworkInput = { value: "" };
   const artworkBox = { hidden: true };
   const artworkTitle = { textContent: "" };
@@ -30,7 +34,7 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es") {
   let submitHandler: (event: { preventDefault(): void }) => Promise<void>;
   const form = {
     dataset: {
-      contactI18n: JSON.stringify({ success: "Sent", submit: "Send" }),
+      contactI18n,
       contactArtworks: JSON.stringify(
         Object.fromEntries(
           artworks.map((art) => [art.slug, { title: art.title, caption: art.caption[locale] }]),
@@ -54,8 +58,16 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es") {
       artworkInput.value = "";
     },
   };
-  const status = { textContent: "", classList: { add: vi.fn(), remove: vi.fn() } };
-  const submitButton = { textContent: "Send", disabled: false };
+  const colours = new Set<string>();
+  const status = {
+    textContent: "",
+    classList: {
+      add: (name: string) => colours.add(name),
+      remove: (...names: string[]) => names.forEach((name) => void colours.delete(name)),
+    },
+  };
+  // The page renders the button disabled, until the script starts.
+  const submitButton = { textContent: "Send", disabled: true };
   vi.stubGlobal("document", {
     querySelector: (selector: string) =>
       ({
@@ -83,6 +95,8 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es") {
     artworkTitle,
     artworkCaption,
     status,
+    colours,
+    submitButton,
     submit: () => submitHandler({ preventDefault: vi.fn() }),
   };
 }
@@ -124,4 +138,40 @@ describe("artwork enquiry compatibility", () => {
       expect(form.artworkBox.hidden).toBe(true);
     },
   );
+});
+
+describe("sending", () => {
+  it("enables the button once the script handles the form", () => {
+    expect(setup("").submitButton.disabled).toBe(false);
+  });
+
+  it.each([
+    [
+      "the server refuses the message",
+      () => sendContact.mockResolvedValueOnce({ error: new Error() }),
+    ],
+    ["the request fails", () => sendContact.mockRejectedValueOnce(new Error())],
+  ])("shows a clean success on a retry after %s", async (_case, failOnce) => {
+    const form = setup("");
+    failOnce();
+
+    await form.submit();
+    expect(form.status.textContent).toBe("Not sent");
+    expect([...form.colours]).toEqual(["text-red-700"]);
+    expect(form.submitButton).toEqual({ textContent: "Send", disabled: false });
+
+    const retry = form.submit();
+    expect([...form.colours]).toEqual([]);
+    expect(form.submitButton.disabled).toBe(true);
+    await retry;
+    expect(form.status.textContent).toBe("Sent");
+    expect([...form.colours]).toEqual(["text-accent-strong"]);
+    expect(form.submitButton).toEqual({ textContent: "Send", disabled: false });
+  });
+
+  it("still sends when the texts of the form are broken", async () => {
+    const form = setup("", "es", "{broken");
+    await form.submit();
+    expect(sendContact).toHaveBeenCalledOnce();
+  });
 });

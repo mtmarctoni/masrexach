@@ -1,6 +1,6 @@
 import { actions } from "astro:actions";
 
-type StatusKind = "sending" | "success" | "error" | "idle";
+type StatusKind = "sending" | "success" | "error";
 
 interface ContactStrings {
   required: string;
@@ -17,7 +17,12 @@ export function initContactForm(): void {
   const submit = document.querySelector<HTMLButtonElement>("[data-contact-submit]");
   if (!form || !status || !submit) return;
 
-  const strings = JSON.parse(form.dataset.contactI18n ?? "{}") as Partial<ContactStrings>;
+  let strings: Partial<ContactStrings> = {};
+  try {
+    strings = JSON.parse(form.dataset.contactI18n ?? "{}") as Partial<ContactStrings>;
+  } catch {
+    // Malformed texts: the form still sends without them.
+  }
 
   const fields: Record<string, HTMLInputElement | HTMLTextAreaElement> = {};
   form
@@ -102,6 +107,7 @@ export function initContactForm(): void {
   });
 
   const setStatus = (kind: StatusKind): void => {
+    status.classList.remove("text-accent-strong", "text-red-700");
     if (kind === "sending") {
       status.textContent = strings.sending ?? "";
       submit.disabled = true;
@@ -111,12 +117,9 @@ export function initContactForm(): void {
     if (kind === "success") {
       status.textContent = strings.success ?? "";
       status.classList.add("text-accent-strong");
-    } else if (kind === "error") {
+    } else {
       status.textContent = strings.error ?? "";
       status.classList.add("text-red-700");
-    } else {
-      status.textContent = "";
-      status.classList.remove("text-accent-strong", "text-red-700");
     }
     submit.disabled = false;
     submit.textContent = strings.submit ?? "";
@@ -140,4 +143,7 @@ export function initContactForm(): void {
       setStatus("error");
     }
   });
+
+  // Rendered disabled: without this script a send ends on an error page.
+  submit.disabled = false;
 }
