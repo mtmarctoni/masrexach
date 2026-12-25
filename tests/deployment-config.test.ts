@@ -230,6 +230,12 @@ describe("production deploy workflow", () => {
     );
   });
 
+  it("requires the contact settings in production only", () => {
+    expect(step("deploy", (s) => s.name === "Deploy Worker").env.REQUIRE_CONTACT_CONFIG).toBe("1");
+    expect(raw().match(/REQUIRE_CONTACT_CONFIG/g)).toHaveLength(1);
+    expect(read(".github/workflows/deploy-staging.yml")).not.toContain("REQUIRE_CONTACT_CONFIG");
+  });
+
   it("smoke-tests against the resolved release commit", () => {
     const smoke = step("deploy", (s) => s.name === "Smoke test");
     expect(smoke.env.RELEASE_SHA).toBe(SHA);

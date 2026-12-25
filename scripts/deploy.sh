@@ -31,6 +31,8 @@ set -euo pipefail
 # Optional:
 #   WRANGLER_BIN       — wrangler invocation (default: "pnpm exec wrangler")
 #   ALLOW_LOCAL_DEPLOY — set to 1 to run outside GitHub Actions (emergencies only)
+#   REQUIRE_CONTACT_CONFIG — set to 1 (production) to refuse a deploy that would
+#                        leave the contact form without one of its settings
 #
 # Extra args ("$@") are forwarded to `wrangler deploy`.
 
@@ -63,7 +65,21 @@ SECRET_NAMES=$(echo "$SECRETS_JSON" | jq -r '
 ')
 
 VAR_ARGS=()
+PROVIDED=" " # Names this deploy sets, space-separated.
 if [ -n "${VARS_CONTEXT:-}" ]; then
+  # Not a process substitution in the loop below: that would hide a jq failure.
+  # jq's own error is dropped because it can quote a value.
+  VAR_LINES=$(echo "$VARS_CONTEXT" | jq -r '
+    to_entries[]
+    | select(.key == "CONTACT_FROM_EMAIL" or .key == "CONTACT_TO_EMAIL")
+    # --var uses KEY:VALUE and the deploy command is one shell line, so skip
+    # multi-line values (none expected for runtime config like email addresses).
+    | select(.value | type == "string" and length > 0 and (contains("\n") | not))
+    | "\(.key):\(.value)"
+  ' 2>/dev/null) || {
+    echo "ERROR: VARS_CONTEXT is not a valid JSON object. Nothing was deployed." >&2
+    exit 1
+  }
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     key="${line%%:*}"
@@ -72,14 +88,8 @@ if [ -n "${VARS_CONTEXT:-}" ]; then
       continue
     fi
     VAR_ARGS+=("--var" "$line")
-  done < <(echo "$VARS_CONTEXT" | jq -r '
-    to_entries[]
-    | select(.key == "CONTACT_FROM_EMAIL" or .key == "CONTACT_TO_EMAIL")
-    # --var uses KEY:VALUE and the deploy command is one shell line, so skip
-    # multi-line values (none expected for runtime config like email addresses).
-    | select(.value | type == "string" and length > 0 and (contains("\n") | not))
-    | "\(.key):\(.value)"
-  ')
+    PROVIDED+="$key "
+  done <<<"$VAR_LINES"
 fi
 
 if [ "${#VAR_ARGS[@]}" -gt 0 ]; then
@@ -89,11 +99,25 @@ if [ "${#VAR_ARGS[@]}" -gt 0 ]; then
   done
 fi
 
+MANAGED_VALUES=$(echo "$SECRETS_JSON" | managed_secrets_from_context)
+
+# Without any one of these the site deploys, but every contact message fails.
+if [ "${REQUIRE_CONTACT_CONFIG:-}" = "1" ]; then
+  PROVIDED+="$(echo "$MANAGED_VALUES" | jq -r 'keys | join(" ")') "
+  MISSING=""
+  for name in CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY; do
+    [[ "$PROVIDED" == *" $name "* ]] || MISSING+=" $name"
+  done
+  if [ -n "$MISSING" ]; then
+    echo "ERROR: no usable value in GitHub for:$MISSING. The contact form needs all of them. Nothing was deployed." >&2
+    exit 1
+  fi
+fi
+
 # Managed secrets go in a private temp file (JSON, so no $VAR expansion),
 # removed on exit. Wrangler lets process env values override file values; CI
 # sets no env var named after a managed secret, so the file is what applies.
 SECRET_ARGS=()
-MANAGED_VALUES=$(echo "$SECRETS_JSON" | managed_secrets_from_context)
 if [ "$MANAGED_VALUES" != "{}" ]; then
   SECRETS_FILE=$(umask 077 && mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/worker-secrets.XXXXXX")
   trap 'rm -f "$SECRETS_FILE"' EXIT
