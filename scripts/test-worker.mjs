@@ -169,6 +169,25 @@ try {
     assert.match(html, /<noscript>.*?href="mailto:masrexach@masrexach\.com".*?<\/noscript>/s, path);
   }
 
+  // The longest message that the form allows, with line breaks sent as CRLF.
+  const longest = `${"a\r\n".repeat(1999)}ab`;
+  for (const [message, status] of [
+    [longest, 422],
+    [`${longest}c`, 400],
+  ]) {
+    const response = await server.fetch("/_actions/sendContact", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": "192.0.2.3", Origin: url.origin },
+      body: new URLSearchParams({
+        name: "Local integration test",
+        email: "nobody@example.com",
+        message,
+        lang: "es",
+      }),
+    });
+    assert.equal(response.status, status, await response.text());
+  }
+
   const robots = await (await server.fetch("/robots.txt")).text();
   if (staging) {
     assert.match(robots, /Disallow: \//);

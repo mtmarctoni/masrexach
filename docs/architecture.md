@@ -57,6 +57,9 @@ and [image performance](image-performance.md), including synchronization of
 `src/components/ContactForm.astro` and `src/scripts/contact-form.ts` submit to
 the `sendContact` Astro Action. The server validates name (1–200 characters),
 email (at most 320), message (1–4000), optional artwork (at most 100), and locale.
+A line break in the message counts as one character. The `maxlength` values in
+the form repeat these limits; change both together. The submit button stays
+disabled until the script runs, and `<noscript>` shows the email address.
 The `company` honeypot must be empty. Server checks, not client validation, are
 the security boundary.
 
