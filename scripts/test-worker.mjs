@@ -158,6 +158,17 @@ try {
   assert.equal(otherClient.status, 422, otherClient.body);
   assert.match(otherClient.body, /UNPROCESSABLE_CONTENT/);
 
+  // Limits must match the sendContact schema. Without its script the form cannot
+  // send, so the button starts disabled and the email address takes its place.
+  for (const path of ["/contacto/", "/ca/contacto/", "/en/contacto/"]) {
+    const html = await (await server.fetch(path)).text();
+    assert.match(html, /<input[^>]* name="name"[^>]* maxlength="200"/, path);
+    assert.match(html, /<input[^>]* name="email"[^>]* maxlength="320"/, path);
+    assert.match(html, /<textarea[^>]* name="message"[^>]* maxlength="4000"/, path);
+    assert.match(html, /<button[^>]* disabled[^>]* data-contact-submit/, path);
+    assert.match(html, /<noscript>.*?href="mailto:masrexach@masrexach\.com".*?<\/noscript>/s, path);
+  }
+
   const robots = await (await server.fetch("/robots.txt")).text();
   if (staging) {
     assert.match(robots, /Disallow: \//);
