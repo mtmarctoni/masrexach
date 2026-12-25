@@ -115,10 +115,6 @@ export default defineConfig({
     quality: 72,
     format: ["webp", "jpeg"],
   },
-  prefetch: {
-    prefetchAll: false,
-    defaultStrategy: "hover",
-  },
   vite: {
     plugins: [tailwindcss()],
     define: {
