@@ -16,7 +16,7 @@ const commands = [
   "pnpm osv",
   "actionlint",
   "pnpm build",
-  "pnpm exec vitest run tests/thumbnail-output.test.ts tests/artwork-image-output.test.ts",
+  "pnpm exec vitest run tests/thumbnail-output.test.ts tests/artwork-image-output.test.ts tests/home-artwork-output.test.ts tests/contact-artwork-output.test.ts",
   "pnpm exec vitest run tests/font-notices.test.ts",
   "pnpm test:worker",
   "pnpm exec lhci collect",

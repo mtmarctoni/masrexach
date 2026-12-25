@@ -178,8 +178,10 @@ PUBLIC_BUILD_TYPE=Production THUMBNAIL_VERIFY_BUILD=1 pnpm exec vitest run tests
 PUBLIC_BUILD_TYPE=Production pnpm test:og
 ```
 
-The full `pnpm verify` gate runs both image-output suites after the production
-build, before staging overwrites it, and includes Tiestos and Tronco in Lighthouse.
+`pnpm verify` and CI run the built-page suites (thumbnails, artwork images,
+homepage hero, contact artwork data and font notices) after the production build,
+before staging overwrites it. `pnpm verify:full` also includes Tiestos and Tronco
+in Lighthouse.
 Biography remains unchanged because its audit showed no image-delivery savings.
 
 ## Loading priority and fonts
