@@ -13,7 +13,7 @@ import {
   statusLabels,
 } from "../../../i18n";
 import Base from "../../../layouts/Base.astro";
-import { artworkDescription } from "../../../lib/artwork-seo";
+import { artworkDescription, artworkPageTitle } from "../../../lib/artwork-seo";
 import { artworkSchema } from "../../../lib/structured-data";
 
 export function getStaticPaths() {
@@ -71,7 +71,7 @@ const schema = artworkSchema(
 
 <Base
   locale={locale}
-  title={`${art.title} — Antoni Mas Rexach`}
+  title={artworkPageTitle(art, locale)}
   description={description}
   path={`/catalogo/${art.slug}`}
 >

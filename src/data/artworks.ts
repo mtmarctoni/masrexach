@@ -110,7 +110,7 @@ const base: ArtworkBase[] = [
     7,
     "Albufera",
     "albufera",
-    "Òleo sobre tela 92 x 92 cm.",
+    "Óleo sobre tela 92 x 92 cm.",
     "Oli sobre tela 92 x 92 cm.",
     "Oil on canvas 92 x 92 cm.",
   ),
