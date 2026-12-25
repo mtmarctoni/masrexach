@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { artworks } from "../src/data/artworks";
 import { getDict } from "../src/i18n";
-import { artworkDescription } from "../src/lib/artwork-seo";
+import { artworkDescription, artworkPageTitle } from "../src/lib/artwork-seo";
 
 describe("artwork search descriptions", () => {
   it.each([
@@ -44,6 +44,33 @@ describe("artwork search descriptions", () => {
     expect(artworkDescription(art, "en")).toBe(
       "Tiestos, by Antoni Mas Rexach. Oil on board. Sold.",
     );
+  });
+});
+
+describe("artwork page titles", () => {
+  const title = (slug: string, locale: "es" | "ca" | "en") => {
+    const art = artworks.find((item) => item.slug === slug);
+    if (!art) throw new Error(`Missing artwork: ${slug}`);
+    return artworkPageTitle(art, locale);
+  };
+
+  it("adds the caption only when two paintings share a name", () => {
+    expect(title("orient-cuadrado", "es")).toBe(
+      "Orient — Óleo sobre tela 60 x 60 cm — Antoni Mas Rexach",
+    );
+    expect(title("orient-panoramico", "en")).toBe(
+      "Orient — Oil on canvas 100 x 40 cm — Antoni Mas Rexach",
+    );
+    expect(title("tiestos-acrilico", "ca")).toBe(
+      "Tiestos — Acrílic sobre tabil·la 18 x 13 cm — Antoni Mas Rexach",
+    );
+    expect(title("albufera", "es")).toBe("Albufera — Antoni Mas Rexach");
+  });
+});
+
+describe("artwork captions", () => {
+  it("spells Óleo with the Spanish accent", () => {
+    for (const art of artworks) expect(art.caption.es).not.toContain("Òleo");
   });
 });
 
