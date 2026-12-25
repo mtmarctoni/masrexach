@@ -87,7 +87,9 @@ describe.runIf(process.env.OG_VERIFY_BUILD === "1")("built sharing cards", () =>
     const files = await readdir(join(output, "assets/og"));
     expect(files.filter((file) => file.endsWith(".jpg"))).toHaveLength(87);
     const headers = await readFile(join(output, "_headers"), "utf8");
-    expect(headers).toContain("/assets/*\n  Cache-Control: public, max-age=31536000, immutable");
+    expect(headers).toContain(
+      "/assets/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable",
+    );
     if (buildType !== "Production") expect(headers).toContain("X-Robots-Tag: noindex, nofollow");
   });
 
