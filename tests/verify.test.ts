@@ -11,7 +11,6 @@ const commands = [
   "pnpm check",
   "pnpm test",
   "pnpm knip",
-  "pnpm depcruise",
   "gitleaks git --redact --no-banner --log-opts=--all",
   "pnpm osv",
   "actionlint",
@@ -80,16 +79,16 @@ it("runs every read-only check with explicit production/staging build environmen
   const result = run();
   expect(result.status, result.stderr).toBe(0);
   expect(result.calls.map((line) => line.split("|")[0])).toEqual(commands);
-  expect(result.calls[10].split("|")[4]).toBe("1");
+  expect(result.calls[9].split("|")[4]).toBe("1");
   const fontChecks = result.calls.filter((line) =>
     line.startsWith("pnpm exec vitest run tests/font-notices.test.ts|"),
   );
   expect(fontChecks).toHaveLength(2);
   for (const line of fontChecks) expect(line.split("|")[5]).toBe("1");
-  for (const line of result.calls.slice(9, 15)) {
+  for (const line of result.calls.slice(8, 14)) {
     expect(line.split("|").slice(1, 4)).toEqual(["Production", "https://masrexach.com", ""]);
   }
-  for (const line of result.calls.slice(15)) {
+  for (const line of result.calls.slice(14)) {
     expect(line.split("|").slice(1, 4)).toEqual([
       "Staging",
       "https://masrexach-staging.marctonimas.com",
