@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.1](https://github.com/mtmarctoni/masrexach/compare/v1.4.0...v1.4.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **catalogo:** give same-named paintings distinct page titles ([6d36c25](https://github.com/mtmarctoni/masrexach/commit/6d36c258c05220a27346b19ba392fc53da437db1))
+* **contact:** accept a full-length message with line breaks ([8321044](https://github.com/mtmarctoni/masrexach/commit/83210441e7b676ba08740ccd7915fa62b3abfda4))
+* **contact:** make the form recover and block sends that cannot work ([603d593](https://github.com/mtmarctoni/masrexach/commit/603d5932ff488fe5a9b0bc91382e2f52abdabd9a))
+* **contact:** retry lost email requests and log failures ([0e87dcd](https://github.com/mtmarctoni/masrexach/commit/0e87dcdf04f8e6b196db08c2c0d04034174583a7))
+* **contact:** show the hint when a field is empty or wrong ([99791fd](https://github.com/mtmarctoni/masrexach/commit/99791fdb154ef81f0e2e53f7cff3d759b03b20ff))
+* **site:** show the 404 page in the language of the URL ([364d9d9](https://github.com/mtmarctoni/masrexach/commit/364d9d93214aadf7b1fc462630d65cf136e852fe))
+
+
+### Performance Improvements
+
+* **site:** drop the unused prefetch script ([d758d7b](https://github.com/mtmarctoni/masrexach/commit/d758d7b764b4440bd21c30282905c18a1687deaf))
+* **site:** let browsers cache hashed assets for a year ([ca8b164](https://github.com/mtmarctoni/masrexach/commit/ca8b16495bff793368fb145c767e45dcfc28c54f))
+
 ## [1.4.0](https://github.com/mtmarctoni/masrexach/compare/v1.3.1...v1.4.0) (2026-11-22)
 
 
