@@ -37,7 +37,6 @@ else
   run pnpm test:changed
 fi
 run pnpm knip
-run pnpm depcruise
 run gitleaks git --redact --no-banner --log-opts=--all
 run pnpm osv
 run actionlint

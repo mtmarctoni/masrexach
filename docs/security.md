@@ -43,7 +43,7 @@ paging service. See [GitHub's notification documentation](https://docs.github.co
 
 The pre-push hook runs `pnpm verify` (`scripts/verify.sh`). It stops on the first
 failed check or missing required executable. The gate runs Biome CI, Astro
-Doctor, typechecking, change-selected Vitest coverage, Knip, dependency-cruiser,
+Doctor, typechecking, change-selected Vitest coverage, Knip,
 Gitleaks over all locally available Git history, OSV, actionlint, and production
 and staging build/Worker tests. `pnpm verify:full` additionally forces all browser
 tests and runs Lighthouse collect/assert, without uploading reports.
