@@ -63,10 +63,12 @@ disabled until the script runs, and `<noscript>` shows the email address.
 The `company` honeypot must be empty. Server checks, not client validation, are
 the security boundary.
 
-The Cloudflare `CONTACT_RATE_LIMITER` binding permits five submissions per IP per
-minute. Its counters are per-location/eventually consistent. Missing binding or
-client-IP header currently bypasses throttling; verify production bindings rather
-than relying on that development fallback. Turnstile is not implemented.
+The Cloudflare `CONTACT_RATE_LIMITER` binding permits five submissions per sender
+per minute. `src/lib/rate-limit.ts` counts an IPv4 sender per address and an IPv6
+sender per /64 network. The counters are per-location/eventually consistent.
+Missing binding or client-IP header currently bypasses throttling; verify
+production bindings rather than relying on that development fallback. Turnstile
+is not implemented.
 
 `RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, and `CONTACT_TO_EMAIL` are required to
 send, but optional during builds/local browsing. They resolve server-side at

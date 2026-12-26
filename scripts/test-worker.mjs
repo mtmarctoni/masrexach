@@ -178,18 +178,24 @@ try {
 
   // Missing credentials are checked *after* throttling. An allowed request
   // therefore returns 422, not a successful email; the sixth must return 429.
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    const result = await submit("192.0.2.1");
-    assert.equal(result.status, 422, `allowed attempt ${attempt}: ${result.body}`);
-    assert.match(result.body, /UNPROCESSABLE_CONTENT/);
-  }
-  const blocked = await submit("192.0.2.1");
-  assert.equal(blocked.status, 429, blocked.body);
-  assert.match(blocked.body, /TOO_MANY_REQUESTS/);
+  // All addresses of one IPv6 /64 network count as one client.
+  for (const [client, other] of [
+    [() => "192.0.2.1", "192.0.2.2"],
+    [(attempt) => `2001:db8:1:2::${attempt}`, "2001:db8:1:3::1"],
+  ]) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const result = await submit(client(attempt));
+      assert.equal(result.status, 422, `${client(attempt)}, attempt ${attempt}: ${result.body}`);
+      assert.match(result.body, /UNPROCESSABLE_CONTENT/);
+    }
+    const blocked = await submit(client(6));
+    assert.equal(blocked.status, 429, `${client(6)}, attempt 6: ${blocked.body}`);
+    assert.match(blocked.body, /TOO_MANY_REQUESTS/);
 
-  const otherClient = await submit("192.0.2.2");
-  assert.equal(otherClient.status, 422, otherClient.body);
-  assert.match(otherClient.body, /UNPROCESSABLE_CONTENT/);
+    const otherClient = await submit(other);
+    assert.equal(otherClient.status, 422, `${other}: ${otherClient.body}`);
+    assert.match(otherClient.body, /UNPROCESSABLE_CONTENT/);
+  }
 
   // Limits must match the sendContact schema. Without its script the form cannot
   // send, so the button starts disabled and the email address takes its place.

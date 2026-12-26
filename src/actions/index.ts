@@ -4,14 +4,16 @@ import { env } from "cloudflare:workers";
 import { z } from "astro/zod";
 import { getDict, type Locale } from "../i18n";
 import { type ContactLead, sendContactEmails } from "../lib/email";
+import { rateLimitKey } from "../lib/rate-limit";
 
 /**
- * Per-IP throttle for the contact action: it relays email to a caller-supplied
- * address, so without a cap the endpoint is a spam relay and burns the Resend
- * quota. Backed by the Cloudflare rate-limit binding declared in
- * `wrangler.jsonc` (5 submissions / 60s / IP), which counts at the edge and so
- * survives cold starts and isolate churn. Its counters are per-location and
- * eventually consistent — fine for abuse prevention, not for accounting.
+ * Per-sender throttle for the contact action: it relays email to a
+ * caller-supplied address, so without a cap the endpoint is a spam relay and
+ * burns the Resend quota. Backed by the Cloudflare rate-limit binding declared
+ * in `wrangler.jsonc` (5 submissions / 60s / `rateLimitKey`), which counts at
+ * the edge and so survives cold starts and isolate churn. Its counters are
+ * per-location and eventually consistent — fine for abuse prevention, not for
+ * accounting.
  *
  * Fails open when the binding or the client IP is unavailable: Cloudflare only
  * attaches `CF-Connecting-IP` to requests that reach the edge, so a missing
@@ -27,7 +29,7 @@ async function enforceRateLimit(request: Request): Promise<void> {
   const ip = request.headers.get("CF-Connecting-IP");
   if (!limiter || !ip) return;
 
-  const { success } = await limiter.limit({ key: ip });
+  const { success } = await limiter.limit({ key: rateLimitKey(ip) });
   if (!success) {
     throw new ActionError({ code: "TOO_MANY_REQUESTS" });
   }
