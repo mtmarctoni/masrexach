@@ -6,13 +6,13 @@
 # Secret: Resend API key. Prefer a separate key for local testing.
 RESEND_API_KEY=re_REPLACE_WITH_YOUR_RESEND_API_KEY
 
-# Non-secret: sender for both owner notifications and visitor confirmations.
+# Non-secret: sender of the email that the owner gets for each message.
 # masrexach.com is verified in Resend. Sending does not create an inbox.
 CONTACT_FROM_EMAIL="Antoni Mas Rexach <info@masrexach.com>"
 
 # Non-secret: inbox receiving enquiries. Use your own inbox for local testing.
 # Gmail is allowed here. info@masrexach.com needs a mailbox or forwarding
-# before it can receive mail. Confirmations go to the visitor's entered address.
+# before it can receive mail.
 CONTACT_TO_EMAIL="your-test-inbox@example.com"
 
 # Deployment is separate: these local values are not uploaded automatically.

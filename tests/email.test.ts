@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConfirmationStrings, ContactLead } from "../src/lib/email";
-import {
-  sendContactConfirmation,
-  sendContactEmails,
-  sendContactNotification,
-} from "../src/lib/email";
+import { type ContactLead, sendContactNotification } from "../src/lib/email";
 
 const config = {
   apiKey: "re_test_key",
@@ -16,16 +11,6 @@ const lead: ContactLead = {
   name: "Jane Doe",
   email: "jane@example.com",
   message: "I am interested in a painting.",
-};
-
-const confirmStrings: ConfirmationStrings = {
-  subject: "We received your inquiry",
-  heading: "Your message has been sent",
-  greeting: "Hello {name},",
-  body: "Thank you for contacting us.",
-  artworkLabel: "Artwork of interest:",
-  messageLabel: "Your message:",
-  signature: "— Antoni Mas Rexach",
 };
 
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -183,128 +168,6 @@ describe("sendContactNotification", () => {
   });
 });
 
-describe("sendContactConfirmation", () => {
-  it("sends confirmation to the submitter with localized content", async () => {
-    await sendContactConfirmation(config, lead, confirmStrings);
-
-    expect(fetchSpy).toHaveBeenCalledOnce();
-    const body = bodyOf(0);
-
-    expect(body.to).toEqual(["jane@example.com"]);
-    expect(body.reply_to).toBeUndefined();
-    expect(body.subject).toBe("We received your inquiry");
-    expect(body.text).toContain("Your message has been sent");
-    expect(body.text).toContain("Thank you for contacting us.");
-    expect(body.html).toContain("Your message has been sent");
-  });
-
-  it("greets the submitter by name before the body", async () => {
-    await sendContactConfirmation(config, lead, confirmStrings);
-
-    const body = bodyOf(0);
-
-    expect(body.text).toContain("Hello Jane Doe,");
-    expect(body.html).toContain("Hello Jane Doe,");
-    expect(body.text.indexOf("Hello Jane Doe,")).toBeLessThan(
-      body.text.indexOf("Thank you for contacting us."),
-    );
-    // The signature closes the message, the submitter's name does not.
-    expect(body.text.trimEnd().endsWith("— Antoni Mas Rexach")).toBe(true);
-  });
-
-  it("echoes the submitted message back to the sender", async () => {
-    await sendContactConfirmation(config, lead, confirmStrings);
-
-    const body = bodyOf(0);
-
-    expect(body.text).toContain("Your message:");
-    expect(body.text).toContain("> I am interested in a painting.");
-    expect(body.html).toContain("I am interested in a painting.");
-  });
-
-  it("echoes the artwork reference when there is one", async () => {
-    await sendContactConfirmation(config, { ...lead, artwork: "07-albufera" }, confirmStrings);
-
-    const body = bodyOf(0);
-
-    expect(body.text).toContain("Artwork of interest: 07-albufera");
-    expect(body.html).toContain("07-albufera");
-  });
-
-  it("omits the artwork line for a general enquiry", async () => {
-    await sendContactConfirmation(config, lead, confirmStrings);
-
-    const body = bodyOf(0);
-
-    expect(body.text).not.toContain("Artwork of interest:");
-    expect(body.html).not.toContain("Artwork of interest:");
-  });
-
-  it("throws when Resend rejects the address", async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: false, status: 422 });
-
-    await expect(sendContactConfirmation(config, lead, confirmStrings)).rejects.toThrow("422");
-  });
-});
-
-describe("sendContactEmails", () => {
-  it("sends the owner notification first, then the confirmation", async () => {
-    await sendContactEmails(config, lead, confirmStrings);
-
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(bodyOf(0).to).toEqual(["owner@example.com"]);
-    expect(bodyOf(1).to).toEqual(["jane@example.com"]);
-  });
-
-  it("does not fail the submission when the confirmation bounces", async () => {
-    fetchSpy
-      .mockResolvedValueOnce({ ok: true, status: 200 })
-      .mockResolvedValue({ ok: false, status: 422 });
-
-    await expect(sendContactEmails(config, lead, confirmStrings)).resolves.toBeUndefined();
-  });
-
-  it("propagates a failed owner notification and skips the confirmation", async () => {
-    fetchSpy.mockResolvedValue({ ok: false, status: 422 });
-
-    await expect(sendContactEmails(config, lead, confirmStrings)).rejects.toThrow("422");
-    expect(fetchSpy).toHaveBeenCalledOnce();
-  });
-
-  it("defers the confirmation to waitUntil when the platform provides one", async () => {
-    const deferred: Promise<unknown>[] = [];
-
-    await sendContactEmails(config, lead, confirmStrings, (p) => {
-      deferred.push(p);
-    });
-
-    expect(deferred).toHaveLength(1);
-    await Promise.all(deferred);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it("swallows a deferred confirmation failure rather than rejecting the deferred promise", async () => {
-    fetchSpy
-      .mockResolvedValueOnce({ ok: true, status: 200 })
-      .mockResolvedValue({ ok: false, status: 422 });
-
-    const deferred: Promise<unknown>[] = [];
-    await sendContactEmails(config, lead, confirmStrings, (p) => {
-      deferred.push(p);
-    });
-
-    await expect(Promise.all(deferred)).resolves.toBeDefined();
-  });
-
-  it("gives the two emails different idempotency keys", async () => {
-    await sendContactEmails(config, lead, confirmStrings);
-
-    expect(keyOf(0)).toBeDefined();
-    expect(keyOf(1)).toBeDefined();
-    expect(keyOf(1)).not.toBe(keyOf(0));
-  });
-});
-
 describe("failure log", () => {
   const timedOut = () => {
     vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
@@ -316,28 +179,18 @@ describe("failure log", () => {
     ["HTTP 422", () => fetchSpy.mockResolvedValue({ ok: false, status: 422 })],
     ["network error", () => fetchSpy.mockRejectedValue(new TypeError(JSON.stringify(lead)))],
     ["timeout", timedOut],
-  ])("records a failed owner notification as %s only", async (reason, fail) => {
+  ])("records a failed email as %s only", async (reason, fail) => {
     fail();
 
-    await expect(sendContactEmails(config, lead, confirmStrings)).rejects.toThrow();
+    await expect(sendContactNotification(config, lead)).rejects.toThrow();
 
-    expect(errorLog.mock.calls).toEqual([[`Contact email failed: notification, ${reason}`]]);
-  });
-
-  it("records a failed confirmation without failing the submission", async () => {
-    fetchSpy
-      .mockResolvedValueOnce({ ok: true, status: 200 })
-      .mockResolvedValue({ ok: false, status: 422 });
-
-    await sendContactEmails(config, lead, confirmStrings);
-
-    expect(errorLog.mock.calls).toEqual([["Contact email failed: confirmation, HTTP 422"]]);
+    expect(errorLog.mock.calls).toEqual([[`Contact email failed: ${reason}`]]);
   });
 
   it("stays silent when a retry succeeds", async () => {
     fetchSpy.mockResolvedValueOnce({ ok: false, status: 502 });
 
-    await sendContactEmails(config, lead, confirmStrings);
+    await sendContactNotification(config, lead);
 
     expect(errorLog).not.toHaveBeenCalled();
   });

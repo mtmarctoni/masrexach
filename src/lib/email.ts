@@ -17,18 +17,6 @@ export interface EmailConfig {
   to: string;
 }
 
-/** Localized copy for the courtesy email sent back to the submitter. */
-export interface ConfirmationStrings {
-  subject: string;
-  heading: string;
-  /** Contains a {name} placeholder, e.g. "Hola {name},". */
-  greeting: string;
-  body: string;
-  artworkLabel: string;
-  messageLabel: string;
-  signature: string;
-}
-
 interface EmailPayload {
   from: string;
   to: string[];
@@ -56,11 +44,7 @@ const paragraphs = (text: string) =>
     .map((line) => `<p style="margin:12px 0 0">${esc(line) || "&nbsp;"}</p>`)
     .join("\n");
 
-async function sendEmail(
-  type: "notification" | "confirmation",
-  config: EmailConfig,
-  payload: EmailPayload,
-): Promise<void> {
+async function sendEmail(config: EmailConfig, payload: EmailPayload): Promise<void> {
   const body = JSON.stringify(payload);
   // Resend may accept an email and still answer 5xx, or lose the connection.
   // With the same key on each attempt it does not send that email twice.
@@ -99,11 +83,11 @@ async function sendEmail(
 
   // Never log the payload, a key or the caught error: they can hold private data.
   // biome-ignore lint/suspicious/noConsole: the only trace the owner has of a failed email.
-  console.error(`Contact email failed: ${type}, ${reason}`);
+  console.error(`Contact email failed: ${reason}`);
   throw new Error(`Resend request failed: ${reason}`);
 }
 
-/** The lead itself, to the site owner. Replying goes straight to the sender. */
+/** Sends the message to the site owner. Replying goes straight to the sender. */
 export function sendContactNotification(config: EmailConfig, lead: ContactLead): Promise<void> {
   const artworkLine = lead.artwork ? `\nObra: ${lead.artwork}\n\n` : "";
   const artworkHtml = lead.artwork
@@ -123,7 +107,7 @@ export function sendContactNotification(config: EmailConfig, lead: ContactLead):
     .filter(Boolean)
     .join("\n");
 
-  return sendEmail("notification", config, {
+  return sendEmail(config, {
     from: config.from,
     to: [config.to],
     reply_to: [lead.email],
@@ -131,83 +115,4 @@ export function sendContactNotification(config: EmailConfig, lead: ContactLead):
     text,
     html,
   });
-}
-
-/**
- * Courtesy copy back to the submitter, in their own language. Echoes the
- * message and the artwork reference so they keep a record of what they sent.
- */
-export function sendContactConfirmation(
-  config: EmailConfig,
-  lead: ContactLead,
-  strings: ConfirmationStrings,
-): Promise<void> {
-  const greeting = strings.greeting.replace("{name}", lead.name);
-  const artwork = lead.artwork ? `${strings.artworkLabel} ${lead.artwork}` : "";
-
-  const text = [
-    strings.heading,
-    "",
-    greeting,
-    "",
-    strings.body,
-    "",
-    ...(artwork ? [artwork, ""] : []),
-    strings.messageLabel,
-    lead.message
-      .split("\n")
-      .map((line) => `> ${line}`)
-      .join("\n"),
-    "",
-    strings.signature,
-  ].join("\n");
-
-  const html = [
-    `<h2 style="font-size:14px;color:#333;margin:0 0 12px">${esc(strings.heading)}</h2>`,
-    `<p style="margin:0 0 12px">${esc(greeting)}</p>`,
-    `<p style="margin:0 0 12px">${esc(strings.body)}</p>`,
-    artwork
-      ? `<p style="margin:0 0 12px"><strong>${esc(strings.artworkLabel)}</strong> ${esc(lead.artwork ?? "")}</p>`
-      : "",
-    `<p style="margin:0 0 4px"><strong>${esc(strings.messageLabel)}</strong></p>`,
-    `<blockquote style="margin:0 0 12px;padding-left:12px;border-left:2px solid #ddd;color:#555">${paragraphs(lead.message)}</blockquote>`,
-    `<p style="margin:0;font-style:italic">${esc(strings.signature)}</p>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  return sendEmail("confirmation", config, {
-    from: config.from,
-    to: [lead.email],
-    subject: oneLine(strings.subject),
-    text,
-    html,
-  });
-}
-
-/**
- * Both contact emails for one submission.
- *
- * The owner notification carries the lead, so it is awaited and its failure
- * propagates — the submitter sees the error and can retry. The confirmation is
- * a courtesy: it never fails the submission, and when the platform gives us a
- * `waitUntil` it finishes after the response is sent instead of delaying it.
- */
-export async function sendContactEmails(
-  config: EmailConfig,
-  lead: ContactLead,
-  strings: ConfirmationStrings,
-  waitUntil?: (promise: Promise<unknown>) => void,
-): Promise<void> {
-  await sendContactNotification(config, lead);
-
-  // sendEmail() has already logged the failure.
-  const confirmation = sendContactConfirmation(config, lead, strings).catch(() => {});
-
-  if (waitUntil) {
-    waitUntil(confirmation);
-    return;
-  }
-
-  await confirmation;
 }

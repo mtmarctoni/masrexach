@@ -151,14 +151,6 @@ const ca: TranslationContent = {
       error: "No s'ha pogut enviar el missatge. Torna-ho a provar.",
       invalidEmail: "Introdueix un correu electrònic vàlid.",
       required: "Aquest camp és obligatori.",
-      confirmationSubject: "Hem rebut la teva consulta — masrexach.com",
-      confirmationHeading: "El teu missatge ha estat enviat",
-      confirmationGreeting: "Hola {name},",
-      confirmationBody:
-        "Gràcies per contactar-nos. Hem rebut la teva consulta i et respondrem aviat.",
-      confirmationArtworkLabel: "Obra d'interès:",
-      confirmationMessageLabel: "El teu missatge:",
-      confirmationSignature: "— Antoni Mas Rexach",
     },
   },
   legal: {

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "../src/actions";
-import en from "../src/i18n/en";
-import es from "../src/i18n/es";
 
-const { sendContactEmails } = vi.hoisted(() => ({ sendContactEmails: vi.fn(async () => {}) }));
+const { sendContactNotification } = vi.hoisted(() => ({
+  sendContactNotification: vi.fn(async () => {}),
+}));
 vi.mock("astro:actions", () => ({ ActionError: Error, defineAction: (action: unknown) => action }));
 vi.mock("astro:env/server", () => ({
   RESEND_API_KEY: "re_test_key",
@@ -11,7 +11,7 @@ vi.mock("astro:env/server", () => ({
   CONTACT_TO_EMAIL: "owner@example.com",
 }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("../src/lib/email", () => ({ sendContactEmails }));
+vi.mock("../src/lib/email", () => ({ sendContactNotification }));
 
 // The mocked defineAction returns its definition, so both parts can run here.
 const { input, handler } = server.sendContact as unknown as {
@@ -21,10 +21,10 @@ const { input, handler } = server.sendContact as unknown as {
 
 const form = { name: "Jane Doe", email: "jane@example.com", message: "Is it for sale?" };
 
-function send(fields: object, locals: object = {}) {
+function send(fields: object) {
   const parsed = input.safeParse({ ...form, company: "", ...fields });
   expect(parsed.success).toBe(true);
-  return handler(parsed.data, { request: new Request("https://example.com"), locals });
+  return handler(parsed.data, { request: new Request("https://example.com") });
 }
 
 afterEach(() => {
@@ -32,11 +32,10 @@ afterEach(() => {
 });
 
 describe("sendContact", () => {
-  it("passes the lead and the texts of the visitor's language to the emails", async () => {
-    await expect(send({ artwork: "albufera", lang: "en" })).resolves.toEqual({ ok: true });
+  it("sends one email, with the owner's settings and the lead", async () => {
+    await expect(send({ artwork: "albufera" })).resolves.toEqual({ ok: true });
 
-    const f = en.contact.form;
-    expect(sendContactEmails.mock.calls).toEqual([
+    expect(sendContactNotification.mock.calls).toEqual([
       [
         {
           apiKey: "re_test_key",
@@ -44,52 +43,30 @@ describe("sendContact", () => {
           to: "owner@example.com",
         },
         { ...form, artwork: "albufera" },
-        {
-          subject: f.confirmationSubject,
-          heading: f.confirmationHeading,
-          greeting: f.confirmationGreeting,
-          body: f.confirmationBody,
-          artworkLabel: f.confirmationArtworkLabel,
-          messageLabel: f.confirmationMessageLabel,
-          signature: f.confirmationSignature,
-        },
-        undefined,
       ],
     ]);
   });
 
-  it("uses Spanish and no artwork for a general enquiry without a language", async () => {
+  it("sends no artwork for a general enquiry", async () => {
     await send({ artwork: "" });
 
-    expect(sendContactEmails).toHaveBeenCalledExactlyOnceWith(
-      expect.anything(),
-      { ...form, artwork: undefined },
-      expect.objectContaining({ subject: es.contact.form.confirmationSubject }),
-      undefined,
-    );
+    expect(sendContactNotification).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      ...form,
+      artwork: undefined,
+    });
   });
 
-  it("lets the platform finish the confirmation after the response", async () => {
-    const cfContext = {
-      pending: [] as unknown[],
-      waitUntil(promise: unknown) {
-        this.pending.push(promise);
-      },
-    };
-    await send({}, { cfContext });
+  it("accepts and drops the language that older pages send", async () => {
+    await send({ lang: "en" });
 
-    const [, , , waitUntil] = sendContactEmails.mock.calls[0] as unknown as [
-      unknown,
-      unknown,
-      unknown,
-      (promise: unknown) => void,
-    ];
-    waitUntil("confirmation");
-    expect(cfContext.pending).toEqual(["confirmation"]);
+    expect(sendContactNotification).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      ...form,
+      artwork: undefined,
+    });
   });
 
-  it("fails when the emails fail", async () => {
-    sendContactEmails.mockRejectedValueOnce(new Error("HTTP 422"));
+  it("fails when the email fails", async () => {
+    sendContactNotification.mockRejectedValueOnce(new Error("HTTP 422"));
     await expect(send({})).rejects.toThrow("HTTP 422");
   });
 
