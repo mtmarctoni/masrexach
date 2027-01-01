@@ -54,6 +54,16 @@ fi
 # Empty-array expansion under `set -u` breaks on bash 3.x (macOS); this form is safe.
 ENV_ARGS=(${ENV_ARGS[@]+"${ENV_ARGS[@]}"})
 
+# An empty secret has no value in GitHub, so it is deleted from the Worker. One
+# that is not set at all was forgotten by the caller, so stop before any change.
+for name in "${MANAGED_SECRETS[@]}"; do
+  if [ -z "${!name+set}" ]; then
+    echo "ERROR: $name is not set. Pass every managed secret, empty if GitHub has no value for it." >&2
+    echo "       Nothing was changed on the Worker." >&2
+    exit 1
+  fi
+done
+
 MANAGED_JSON=$(managed_secrets_names_json)
 GITHUB_SECRETS=$(managed_secrets_from_env)
 unset "${MANAGED_SECRETS[@]}" # wrangler gets them only on standard input

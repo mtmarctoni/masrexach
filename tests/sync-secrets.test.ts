@@ -171,6 +171,16 @@ describe("sync-secrets.sh", () => {
     expect(status).toBe(0);
     expect(bulk).toEqual({ TURNSTILE_SECRET: null });
   });
+
+  it("deletes nothing when a managed secret was not passed at all", () => {
+    const { status, bulk, stderr } = run("sync-secrets.sh", ["--prune"], {
+      github: { RESEND_API_KEY: "re_123", TURNSTILE_SECRET: undefined },
+      worker: ["RESEND_API_KEY", "TURNSTILE_SECRET"],
+    });
+    expect(status).toBe(1);
+    expect(bulk).toBeUndefined();
+    expect(stderr).toContain("TURNSTILE_SECRET");
+  });
 });
 
 describe("deploy.sh", () => {
