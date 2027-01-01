@@ -102,16 +102,26 @@ const f = dict.contact.form;
     class="absolute -left-[9999px] h-px w-px opacity-0"
   />
 
-  <div class="flex items-center gap-4">
-    <button
-      type="submit"
-      disabled
-      data-contact-submit
-      class="inline-flex items-center justify-center rounded-sm bg-accent px-6 py-2.5 text-sm font-medium text-surface motion-safe:transition-colors hover:bg-accent-strong focus:outline-none"
-    >
-      {f.submit}
-    </button>
-    <p data-contact-status role="status" aria-live="polite" class="text-sm text-ink-soft" />
+  {/* Empty or hidden, the check has no height and its two margins collapse into one, which -mt-5
+      cancels. With a visible checkbox both margins count, so it gets the normal gap of the form. */}
+  <div class="-mt-5">
+    <div
+      data-contact-check
+      data-sitekey={import.meta.env.PUBLIC_TURNSTILE_SITEKEY}
+      data-language={locale === "en" ? "en" : "es"}
+      class="my-5 leading-[0]"
+    />
+    <div class="flex items-center gap-4">
+      <button
+        type="submit"
+        disabled
+        data-contact-submit
+        class="inline-flex items-center justify-center rounded-sm bg-accent px-6 py-2.5 text-sm font-medium text-surface motion-safe:transition-colors hover:bg-accent-strong focus:outline-none"
+      >
+        {f.submit}
+      </button>
+      <p data-contact-status role="status" aria-live="polite" class="text-sm text-ink-soft" />
+    </div>
   </div>
 
   <noscript>

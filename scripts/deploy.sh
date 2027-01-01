@@ -17,6 +17,8 @@ set -euo pipefail
 #
 # Only CONTACT_FROM_EMAIL and CONTACT_TO_EMAIL are runtime Worker vars.
 # Everything else is build-time or workflow infrastructure, never app config.
+# PUBLIC_TURNSTILE_SITEKEY is build-time: it is already in the built pages, so it
+# is checked here (REQUIRE_CONTACT_CONFIG) but never passed to the Worker.
 #
 # Any variable whose name collides with a secret is dropped. Verified live:
 # `wrangler deploy --var NAME:x` silently overwrites — destroys — an existing
@@ -103,9 +105,16 @@ MANAGED_VALUES=$(echo "$SECRETS_JSON" | managed_secrets_from_context)
 
 # Without any one of these the site deploys, but every contact message fails.
 if [ "${REQUIRE_CONTACT_CONFIG:-}" = "1" ]; then
+  # VARS_CONTEXT was validated above. The build reads the same GitHub Variable.
+  if echo "${VARS_CONTEXT:-}" | jq -e '
+    .PUBLIC_TURNSTILE_SITEKEY
+    | type == "string" and length > 0 and (contains("\n") | not)
+  ' >/dev/null; then
+    PROVIDED+="PUBLIC_TURNSTILE_SITEKEY "
+  fi
   PROVIDED+="$(echo "$MANAGED_VALUES" | jq -r 'keys | join(" ")') "
   MISSING=""
-  for name in CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY; do
+  for name in CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY TURNSTILE_SECRET PUBLIC_TURNSTILE_SITEKEY; do
     [[ "$PROVIDED" == *" $name "* ]] || MISSING+=" $name"
   done
   if [ -n "$MISSING" ]; then

@@ -36,14 +36,17 @@ on:
       release_sha:
         required: true
         type: string
-    # A called workflow sees only the secrets passed here plus the production
-    # environment's own secrets. Never `secrets: inherit` — that would hand
-    # the release App key to the deploy.
+    # A called workflow sees only the secrets that the caller passes by name,
+    # also when a secret exists only in the production environment: one that is
+    # not passed arrives empty. Never `secrets: inherit` — that would hand the
+    # release App key to the deploy.
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
       RESEND_API_KEY:
         required: false
+      TURNSTILE_SECRET:
+        required: true
 
 permissions:
   contents: read
@@ -125,6 +128,7 @@ jobs:
           BUILD_SHA: ${{ needs.resolve.outputs.sha }}
           PUBLIC_BUILD_TYPE: ${{ vars.PUBLIC_BUILD_TYPE }}
           PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+          PUBLIC_TURNSTILE_SITEKEY: ${{ vars.PUBLIC_TURNSTILE_SITEKEY }}
 
       - name: Deploy Worker
         run: .deploy-tools/scripts/deploy.sh

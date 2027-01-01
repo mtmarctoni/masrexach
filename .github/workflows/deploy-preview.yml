@@ -71,6 +71,7 @@ jobs:
           CLOUDFLARE_ENV: staging
           PUBLIC_BUILD_TYPE: ${{ vars.PUBLIC_BUILD_TYPE }}
           PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+          PUBLIC_TURNSTILE_SITEKEY: ${{ vars.PUBLIC_TURNSTILE_SITEKEY }}
 
       # `versions upload` requires the staging Worker to exist. Before the
       # first merge to main (which deploys staging), fall back to a full

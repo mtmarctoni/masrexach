@@ -30,7 +30,7 @@ function run(
     varsContext = JSON.stringify(vars),
     env = { GITHUB_ACTIONS: "true" },
   }: {
-    github: Record<string, string>;
+    github: Record<string, string | undefined>;
     worker?: string[];
     vars?: Record<string, unknown>;
     varsContext?: string;
@@ -85,16 +85,18 @@ esac
 
 const allSecrets = {
   RESEND_API_KEY: "re_123",
+  TURNSTILE_SECRET: "ts_456",
   NPM_TOKEN: "npm",
   CLOUDFLARE_API_TOKEN: "cf",
   GITHUB_TOKEN: "gh",
 };
+const managedSecrets = { RESEND_API_KEY: "re_123", TURNSTILE_SECRET: "ts_456" };
 
 describe("sync-secrets.sh", () => {
   it("sends only managed secrets, ignoring other GitHub secrets", () => {
     const { status, bulk } = run("sync-secrets.sh", [], { github: allSecrets });
     expect(status).toBe(0);
-    expect(bulk).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(bulk).toEqual(managedSecrets);
   });
 
   it("leaves unmanaged Worker secrets alone and warns about them", () => {
@@ -218,7 +220,7 @@ describe("deploy.sh", () => {
     });
     expect(status).toBe(0);
     expect(deployArgs).toContain("--secrets-file");
-    expect(uploaded).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(uploaded).toEqual(managedSecrets);
     expect(leftovers).not.toContain("worker-secrets.");
   });
 
@@ -234,6 +236,7 @@ describe("deploy.sh contact settings", () => {
   const vars = {
     CONTACT_FROM_EMAIL: "sender@example.com",
     CONTACT_TO_EMAIL: "private-recipient@example.com",
+    PUBLIC_TURNSTILE_SITEKEY: "synthetic-sitekey",
   };
 
   it("deploys when every required setting is present", () => {
@@ -245,14 +248,40 @@ describe("deploy.sh contact settings", () => {
     expect(status).toBe(0);
     expect(deployArgs).toContain("CONTACT_FROM_EMAIL:sender@example.com");
     expect(deployArgs).toContain("CONTACT_TO_EMAIL:private-recipient@example.com");
-    expect(uploaded).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(deployArgs).not.toContain("SITEKEY");
+    expect(deployArgs).not.toContain("synthetic-sitekey");
+    expect(uploaded).toEqual(managedSecrets);
   });
 
   it.each([
     ["an absent variable", allSecrets, { ...vars, CONTACT_FROM_EMAIL: undefined }, "FROM_EMAIL"],
     ["an empty variable", allSecrets, { ...vars, CONTACT_TO_EMAIL: "" }, "TO_EMAIL"],
-    ["an absent secret", { NPM_TOKEN: "npm" }, vars, "RESEND_API_KEY"],
-    ["an empty secret", { RESEND_API_KEY: "" }, vars, "RESEND_API_KEY"],
+    ["an absent API key", { ...allSecrets, RESEND_API_KEY: undefined }, vars, "RESEND_API_KEY"],
+    ["an empty API key", { ...allSecrets, RESEND_API_KEY: "" }, vars, "RESEND_API_KEY"],
+    [
+      "an absent Turnstile secret",
+      { ...allSecrets, TURNSTILE_SECRET: undefined },
+      vars,
+      "TURNSTILE_SECRET",
+    ],
+    [
+      "an empty Turnstile secret",
+      { ...allSecrets, TURNSTILE_SECRET: "" },
+      vars,
+      "TURNSTILE_SECRET",
+    ],
+    [
+      "an absent sitekey",
+      allSecrets,
+      { ...vars, PUBLIC_TURNSTILE_SITEKEY: undefined },
+      "TURNSTILE_SITEKEY",
+    ],
+    [
+      "an empty sitekey",
+      allSecrets,
+      { ...vars, PUBLIC_TURNSTILE_SITEKEY: "" },
+      "TURNSTILE_SITEKEY",
+    ],
     // Skipped as a var because of the collision, and not a managed secret.
     [
       "a variable shadowed by a secret",
@@ -269,11 +298,17 @@ describe("deploy.sh contact settings", () => {
     expect(status).toBe(1);
     expect(deployArgs).toBeUndefined();
     const error = stderr.split("\n").find((line) => line.startsWith("ERROR:")) ?? "";
-    const names = ["CONTACT_FROM_EMAIL", "CONTACT_TO_EMAIL", "RESEND_API_KEY"];
+    const names = [
+      "CONTACT_FROM_EMAIL",
+      "CONTACT_TO_EMAIL",
+      "RESEND_API_KEY",
+      "TURNSTILE_SECRET",
+      "PUBLIC_TURNSTILE_SITEKEY",
+    ];
     expect(names.filter((name) => error.includes(name))).toEqual(
       names.filter((name) => name.endsWith(missing)),
     );
-    for (const value of [...Object.values(vars), "secret@example.com", "re_123"]) {
+    for (const value of [...Object.values(vars), "secret@example.com", "re_123", "ts_456"]) {
       expect(stdout + stderr).not.toContain(value);
     }
   });
@@ -286,7 +321,9 @@ describe("deploy.sh contact settings", () => {
     });
     expect(status).toBe(1);
     expect(deployArgs).toBeUndefined();
-    expect(stderr).toContain("CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY");
+    expect(stderr).toContain(
+      "CONTACT_FROM_EMAIL CONTACT_TO_EMAIL RESEND_API_KEY TURNSTILE_SECRET PUBLIC_TURNSTILE_SITEKEY",
+    );
   });
 
   it.each(["", "1"])(
@@ -368,11 +405,11 @@ describe("release automation credentials", () => {
 
   it("deploy.sh never uploads the App key as a secret", () => {
     const { uploaded } = run("deploy.sh", [], { github, vars });
-    expect(uploaded).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(uploaded).toEqual(managedSecrets);
   });
 
   it("sync-secrets.sh never sends the App key", () => {
     const { bulk } = run("sync-secrets.sh", [], { github, worker: ["RESEND_API_KEY"] });
-    expect(bulk).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(bulk).toEqual(managedSecrets);
   });
 });

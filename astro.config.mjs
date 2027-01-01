@@ -69,6 +69,11 @@ export default defineConfig({
         access: "secret",
         optional: true,
       }),
+      TURNSTILE_SECRET: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+      }),
       // The CONTACT_* addresses are NOT secrets — they ship as Worker `var`
       // bindings injected per deployment by scripts/deploy.sh from GitHub
       // Variables (--var). They are still declared `access: "secret"` here

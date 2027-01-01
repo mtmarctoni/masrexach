@@ -36,7 +36,12 @@ const server = createTestHarness({
         assets: { ...config.assets, directory: resolve("dist/server", config.assets.directory) },
         kv_namespaces: config.kv_namespaces,
         ratelimits: config.ratelimits,
-        vars: { RESEND_API_KEY: "", CONTACT_TO_EMAIL: "", CONTACT_FROM_EMAIL: "" },
+        vars: {
+          RESEND_API_KEY: "",
+          CONTACT_TO_EMAIL: "",
+          CONTACT_FROM_EMAIL: "",
+          TURNSTILE_SECRET: "",
+        },
       },
     },
   ],
@@ -169,7 +174,7 @@ try {
         email: "nobody@example.com",
         message: "No email should be sent: credentials are deliberately absent.",
         company: "",
-        lang: "es",
+        "cf-turnstile-response": "test-token",
       }),
     });
     const body = await response.text();
@@ -197,6 +202,14 @@ try {
     assert.match(otherClient.body, /UNPROCESSABLE_CONTENT/);
   }
 
+  const hosts = (html, directive) => {
+    const policy = html.match(/<meta http-equiv="content-security-policy" content="([^"]*)"/i)?.[1];
+    assert.ok(policy, "no content security policy in the page");
+    const rule = policy.split(";").find((part) => part.trim().startsWith(`${directive} `));
+    return rule?.trim().split(/\s+/) ?? [];
+  };
+  const turnstile = "https://challenges.cloudflare.com";
+
   // Limits must match the sendContact schema. Without its script the form cannot
   // send, so the button starts disabled and the email address takes its place.
   for (const path of ["/contacto/", "/ca/contacto/", "/en/contacto/"]) {
@@ -205,14 +218,23 @@ try {
     assert.match(html, /<input[^>]* name="email"[^>]* maxlength="320"/, path);
     assert.match(html, /<textarea[^>]* name="message"[^>]* maxlength="4000"/, path);
     assert.match(html, /<button[^>]* disabled[^>]* data-contact-submit/, path);
+    assert.match(html, /<div[^>]* data-contact-check/, path);
+    assert.ok(hosts(html, "script-src").includes("'self'"), path);
+    assert.ok(hosts(html, "script-src").includes(turnstile), path);
+    assert.deepEqual(hosts(html, "frame-src"), ["frame-src", turnstile], path);
     assert.match(html, /<noscript>.*?href="mailto:masrexach@masrexach\.com".*?<\/noscript>/s, path);
   }
 
+  const home = await (await server.fetch("/")).text();
+  assert.ok(hosts(home, "script-src").includes("'self'"));
+  assert.ok(!home.includes(turnstile), "only the contact page may load Turnstile");
+
   // The longest message that the form allows, with line breaks sent as CRLF.
   const longest = `${"a\r\n".repeat(1999)}ab`;
-  for (const [message, status] of [
-    [longest, 422],
-    [`${longest}c`, 400],
+  for (const [message, token, status] of [
+    [longest, "test-token", 422],
+    [`${longest}c`, "test-token", 400],
+    ["A message without a token.", undefined, 400],
   ]) {
     const response = await server.fetch("/_actions/sendContact", {
       method: "POST",
@@ -221,7 +243,7 @@ try {
         name: "Local integration test",
         email: "nobody@example.com",
         message,
-        lang: "es",
+        ...(token && { "cf-turnstile-response": token }),
       }),
     });
     assert.equal(response.status, status, await response.text());

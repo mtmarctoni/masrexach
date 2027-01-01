@@ -1,10 +1,17 @@
 # Local Cloudflare Worker runtime settings.
 # Copy to .dev.vars (gitignored), fill in the values, then restart pnpm dev.
 # Keep these settings out of .env.local; do not commit your filled-in file.
-# All three are required to send contact emails.
+# All four are required to send contact emails.
 
 # Secret: Resend API key. Prefer a separate key for local testing.
 RESEND_API_KEY=re_REPLACE_WITH_YOUR_RESEND_API_KEY
+
+# Secret: Cloudflare Turnstile secret key, used to check each contact message.
+# Its public half, PUBLIC_TURNSTILE_SITEKEY, is read at build time: put that one
+# in .env.local, not here.
+# To really send a message locally, use the two staging keys. Cloudflare's public
+# test keys do not pass the site's check.
+TURNSTILE_SECRET=REPLACE_WITH_THE_STAGING_TURNSTILE_SECRET
 
 # Non-secret: sender of the email that the owner gets for each message.
 # masrexach.com is verified in Resend. Sending does not create an inbox.
@@ -17,6 +24,8 @@ CONTACT_TO_EMAIL="your-test-inbox@example.com"
 
 # Deployment is separate: these local values are not uploaded automatically.
 # In each GitHub deployment environment, configure:
-#   Secret:    RESEND_API_KEY
-#   Variables: CONTACT_FROM_EMAIL, CONTACT_TO_EMAIL
-# The deployment scripts forward them to the Cloudflare Worker.
+#   Secrets:   RESEND_API_KEY, TURNSTILE_SECRET
+#   Variables: CONTACT_FROM_EMAIL, CONTACT_TO_EMAIL, PUBLIC_TURNSTILE_SITEKEY
+# The deployment scripts forward them to the Cloudflare Worker, except
+# PUBLIC_TURNSTILE_SITEKEY, which the build puts in the pages. The preview
+# environment needs only that one: previews use the staging Worker's settings.

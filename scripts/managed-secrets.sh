@@ -10,6 +10,7 @@
 # then set it in the GitHub environment.
 MANAGED_SECRETS=(
   RESEND_API_KEY
+  TURNSTILE_SECRET
 )
 
 # The managed names as a JSON array.
