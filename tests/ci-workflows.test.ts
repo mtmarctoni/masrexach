@@ -24,6 +24,14 @@ it("pins all external actions and keeps untrusted PR triggers secret-free", () =
   }
 });
 
+it("reads secrets only by name, never all of them at once", () => {
+  for (const file of readdirSync(".github/workflows").filter((file) => file.endsWith(".yml"))) {
+    // Parsed first, so that comments do not count.
+    const config = JSON.stringify(parse(readFileSync(`.github/workflows/${file}`, "utf8")));
+    expect(config, file).not.toMatch(/\$\{\{[^}]*\bsecrets\b(?!\.\w)/);
+  }
+});
+
 it("limits credential-bearing previews to trusted same-repository PRs", () => {
   const config = workflow("deploy-preview");
   const condition: string = config.jobs.preview.if;

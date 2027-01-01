@@ -20,15 +20,13 @@ set -euo pipefail
 # PUBLIC_TURNSTILE_SITEKEY is build-time: it is already in the built pages, so it
 # is checked here (REQUIRE_CONTACT_CONFIG) but never passed to the Worker.
 #
-# Any variable whose name collides with a secret is dropped. Verified live:
+# Never make a managed secret a runtime var too. Verified live:
 # `wrangler deploy --var NAME:x` silently overwrites — destroys — an existing
-# secret named NAME with a plaintext var. No error, no warning. Secrets always
-# win; a colliding variable is a leftover/mistake in GitHub, not intent.
+# secret named NAME with a plaintext var. No error, no warning.
 #
 # Env:
-#   VARS_CONTEXT    — ${{ toJSON(vars) }} (JSON object of all GitHub Variables)
-#   SECRETS_CONTEXT — ${{ toJSON(secrets) }} (builds the collision exclusion
-#                     list above, and supplies the managed secrets' values)
+#   VARS_CONTEXT — ${{ toJSON(vars) }} (JSON object of all GitHub Variables)
+#   The managed secrets, each in a variable with its own name
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 # Optional:
 #   WRANGLER_BIN       — wrangler invocation (default: "pnpm exec wrangler")
@@ -42,7 +40,9 @@ set -euo pipefail
 # passed on deploy (keep_vars is false), so it would silently strip the
 # CONTACT_* vars and break the contact form. Deploy with the GitHub workflows;
 # to undo a bad deploy, use `wrangler rollback`. ALLOW_LOCAL_DEPLOY=1 overrides
-# this for a real emergency, with VARS_CONTEXT/SECRETS_CONTEXT set by hand.
+# this for a real emergency, with VARS_CONTEXT set by hand. A managed secret that
+# is set in your shell replaces the one on the Worker; without it, the Worker
+# keeps its own.
 if [ "${GITHUB_ACTIONS:-}" != "true" ] && [ "${ALLOW_LOCAL_DEPLOY:-}" != "1" ]; then
   echo "ERROR: deploy.sh only runs in GitHub Actions. Trigger the deploy workflow instead," >&2
   echo "       or roll back with 'wrangler rollback'. Set ALLOW_LOCAL_DEPLOY=1 to override." >&2
@@ -57,14 +57,10 @@ run_wrangler() {
   ${WRANGLER_BIN:-pnpm exec wrangler} --config dist/server/wrangler.json "$@"
 }
 
-SECRETS_JSON="${SECRETS_CONTEXT:-}"
-[ -n "$SECRETS_JSON" ] || SECRETS_JSON='{}'
-SECRET_NAMES=$(echo "$SECRETS_JSON" | jq -r '
-  to_entries
-  | map(select(.key | ascii_upcase | (startswith("CLOUDFLARE_") or startswith("RELEASE_APP_") or . == "GITHUB_TOKEN") | not))
-  | map(select(.value | length > 0))
-  | .[].key
-')
+# Unset, so that wrangler gets a secret only from the file below. For some file
+# formats it prefers a value from its environment.
+MANAGED_VALUES=$(managed_secrets_from_env)
+unset "${MANAGED_SECRETS[@]}"
 
 VAR_ARGS=()
 PROVIDED=" " # Names this deploy sets, space-separated.
@@ -84,13 +80,8 @@ if [ -n "${VARS_CONTEXT:-}" ]; then
   }
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    key="${line%%:*}"
-    if [ -n "$SECRET_NAMES" ] && echo "$SECRET_NAMES" | grep -qx "$key"; then
-      echo "WARNING: skipping GitHub Variable '$key' — a secret with the same name exists. A --var deploy would silently overwrite (destroy) it; secrets always take precedence. Rename one of them in GitHub." >&2
-      continue
-    fi
     VAR_ARGS+=("--var" "$line")
-    PROVIDED+="$key "
+    PROVIDED+="${line%%:*} "
   done <<<"$VAR_LINES"
 fi
 
@@ -100,8 +91,6 @@ if [ "${#VAR_ARGS[@]}" -gt 0 ]; then
     [ "$arg" = "--var" ] || printf '  - %s\n' "${arg%%:*}"
   done
 fi
-
-MANAGED_VALUES=$(echo "$SECRETS_JSON" | managed_secrets_from_context)
 
 # Without any one of these the site deploys, but every contact message fails.
 if [ "${REQUIRE_CONTACT_CONFIG:-}" = "1" ]; then
@@ -124,8 +113,7 @@ if [ "${REQUIRE_CONTACT_CONFIG:-}" = "1" ]; then
 fi
 
 # Managed secrets go in a private temp file (JSON, so no $VAR expansion),
-# removed on exit. Wrangler lets process env values override file values; CI
-# sets no env var named after a managed secret, so the file is what applies.
+# removed on exit.
 SECRET_ARGS=()
 if [ "$MANAGED_VALUES" != "{}" ]; then
   SECRETS_FILE=$(umask 077 && mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/worker-secrets.XXXXXX")

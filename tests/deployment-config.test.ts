@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions are literal strings here
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -42,6 +43,35 @@ const workflow = (name: string): Workflow => parse(read(`.github/workflows/${nam
 const json = (path: string) => JSON.parse(read(path));
 const BASELINE_SHA = "c24b7008ec2ec775c6e0d26e1fcc3f7eeababeee";
 const PINNED = /^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/;
+
+const managedSecrets = execFileSync(
+  "bash",
+  ["-c", 'source scripts/managed-secrets.sh && printf "%s\\n" "${MANAGED_SECRETS[@]}"'],
+  { cwd: new URL("..", import.meta.url), encoding: "utf8" },
+)
+  .trim()
+  .split("\n");
+const deploySecrets = Object.fromEntries(
+  ["CLOUDFLARE_API_TOKEN", ...managedSecrets].map((name) => [name, `\${{ secrets.${name} }}`]),
+);
+
+// A managed secret that one of these places forgets does not reach the Worker,
+// and "Remove stale secrets" can even delete it there.
+describe("deploy secrets", () => {
+  it.each(["staging", "production"])(
+    "%s gives each deploy script exactly the secrets it uses, by name",
+    (environment) => {
+      const steps = workflow(`deploy-${environment}`).jobs.deploy.steps.filter((s: Workflow) =>
+        /scripts\/(deploy|sync-secrets)\.sh/.test(s.run),
+      );
+      expect(steps).toHaveLength(2);
+      for (const { name, env } of steps) {
+        const passed = Object.entries(env).filter(([, value]) => String(value).includes("secrets"));
+        expect(Object.fromEntries(passed), name).toEqual(deploySecrets);
+      }
+    },
+  );
+});
 
 describe("release please configuration", () => {
   // Release PRs bump both files together, so pin the invariant, not a number.
@@ -152,11 +182,7 @@ describe("release to production wiring", () => {
   });
 
   it("passes only the deploy secrets, never inherit (keeps the App key out)", () => {
-    expect(caller()[0].secrets).toEqual({
-      CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
-      RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}",
-      TURNSTILE_SECRET: "${{ secrets.TURNSTILE_SECRET }}",
-    });
+    expect(caller()[0].secrets).toEqual(deploySecrets);
   });
 });
 

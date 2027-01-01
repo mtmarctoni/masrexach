@@ -16,10 +16,15 @@ const readJson = (path: string) =>
     ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>)
     : undefined;
 
+const managedSecrets = { RESEND_API_KEY: "re_123", TURNSTILE_SECRET: "ts_456" };
+
 // Runs a real script with a fake wrangler that records what it was asked to do:
 // `secret list` prints the given Worker secrets, `secret bulk` saves the JSON
 // it was sent, and `deploy` saves its arguments plus the --secrets-file content
 // (copied while the script still has it, since the script deletes it on exit).
+// Each `github` secret is a variable of the script. Like the workflows, this
+// passes every managed secret, empty when GitHub has no value for it. Give
+// `undefined` to leave one out.
 function run(
   script: string,
   args: string[],
@@ -43,6 +48,7 @@ function run(
   writeFileSync(
     fake,
     `#!/usr/bin/env bash
+{ printf '%s\\n' "$@"; env; } >> "${dir}/wrangler-calls"
 case "$*" in
   *"secret list"*) echo '${JSON.stringify(worker.map((name) => ({ name, type: "secret_text" })))}' ;;
   *"secret bulk"*) cat > "${dir}/bulk.json" ;;
@@ -63,11 +69,12 @@ esac
       GITHUB_ACTIONS: "",
       ALLOW_LOCAL_DEPLOY: "",
       REQUIRE_CONTACT_CONFIG: "",
+      ...Object.fromEntries(Object.keys(managedSecrets).map((name) => [name, ""])),
+      ...github,
       ...env,
       WRANGLER_BIN: fake,
       TMPDIR: dir,
       RUNNER_TEMP: "",
-      SECRETS_CONTEXT: JSON.stringify(github),
       VARS_CONTEXT: varsContext,
     },
   });
@@ -79,21 +86,49 @@ esac
     bulk: readJson(join(dir, "bulk.json")),
     uploaded: readJson(join(dir, "secrets.json")),
     deployArgs: existsSync(deployArgsPath) ? readFileSync(deployArgsPath, "utf8") : undefined,
+    wranglerCalls: () => readFileSync(join(dir, "wrangler-calls"), "utf8"),
     leftovers: spawnSync("ls", [dir], { encoding: "utf8" }).stdout,
   };
 }
 
 const allSecrets = {
-  RESEND_API_KEY: "re_123",
-  TURNSTILE_SECRET: "ts_456",
+  ...managedSecrets,
   NPM_TOKEN: "npm",
   CLOUDFLARE_API_TOKEN: "cf",
   GITHUB_TOKEN: "gh",
 };
-const managedSecrets = { RESEND_API_KEY: "re_123", TURNSTILE_SECRET: "ts_456" };
+
+// Both scripts: wrangler gets a value only from a file or from standard input.
+it.each(["deploy.sh", "sync-secrets.sh"])(
+  "%s keeps secret values out of command arguments and wrangler's environment",
+  (script) => {
+    const bin = mkdtempSync(join(tmpdir(), "recording-jq-"));
+    dirs.push(bin);
+    const jq = spawnSync("bash", ["-c", "command -v jq"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(
+      join(bin, "jq"),
+      `#!/bin/sh
+printf '%s\\n' "$@" >> "${bin}/arguments"
+exec "${jq}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const { status, wranglerCalls } = run(script, [], {
+      github: allSecrets,
+      worker: ["RESEND_API_KEY"],
+      env: { GITHUB_ACTIONS: "true", PATH: `${bin}:${process.env.PATH}` },
+    });
+    expect(status).toBe(0);
+    const jqArguments = readFileSync(join(bin, "arguments"), "utf8");
+    for (const value of Object.values(managedSecrets)) {
+      expect(jqArguments).not.toContain(value);
+      expect(wranglerCalls()).not.toContain(value);
+    }
+  },
+);
 
 describe("sync-secrets.sh", () => {
-  it("sends only managed secrets, ignoring other GitHub secrets", () => {
+  it("sends only managed secrets, ignoring other variables", () => {
     const { status, bulk } = run("sync-secrets.sh", [], { github: allSecrets });
     expect(status).toBe(0);
     expect(bulk).toEqual(managedSecrets);
@@ -109,7 +144,7 @@ describe("sync-secrets.sh", () => {
     expect(stderr).toContain("HAND_SET_SECRET");
   });
 
-  it("skips the sync when no managed secret is in the context", () => {
+  it("skips the sync when no managed secret has a value", () => {
     const { status, bulk, stderr } = run("sync-secrets.sh", [], {
       github: { NPM_TOKEN: "npm" },
       worker: ["RESEND_API_KEY"],
@@ -126,6 +161,15 @@ describe("sync-secrets.sh", () => {
     });
     expect(status).toBe(0);
     expect(bulk).toBeUndefined();
+  });
+
+  it("deletes only the managed secret that has no value in GitHub with --prune", () => {
+    const { status, bulk } = run("sync-secrets.sh", ["--prune"], {
+      github: { RESEND_API_KEY: "re_123", TURNSTILE_SECRET: "" },
+      worker: ["RESEND_API_KEY", "TURNSTILE_SECRET"],
+    });
+    expect(status).toBe(0);
+    expect(bulk).toEqual({ TURNSTILE_SECRET: null });
   });
 });
 
@@ -191,15 +235,14 @@ describe("deploy.sh", () => {
     expect(stdout + stderr).not.toContain("private-config");
   });
 
-  it("never overwrites a populated secret with a runtime variable", () => {
-    const { status, deployArgs, stderr } = run("deploy.sh", [], {
-      github: { ...allSecrets, CONTACT_TO_EMAIL: "secret@example.com" },
-      vars: { CONTACT_TO_EMAIL: "plain@example.com", CONTACT_FROM_EMAIL: "from@example.com" },
+  // `--var NAME:x` would replace the Worker secret NAME without a warning.
+  it("never deploys a variable that has the name of a managed secret", () => {
+    const { status, deployArgs } = run("deploy.sh", [], {
+      github: allSecrets,
+      vars: managedSecrets,
     });
     expect(status).toBe(0);
-    expect(deployArgs).not.toContain("CONTACT_TO_EMAIL:");
-    expect(deployArgs).toContain("CONTACT_FROM_EMAIL:from@example.com");
-    expect(stderr).toContain("same name");
+    expect(deployArgs).not.toContain("--var");
   });
 
   it.each(["", "first\nsecond", 12, null, { private: true }])(
@@ -224,8 +267,13 @@ describe("deploy.sh", () => {
     expect(leftovers).not.toContain("worker-secrets.");
   });
 
-  it("deploys without a secrets file when no managed secret is set", () => {
-    const { status, deployArgs } = run("deploy.sh", [], { github: { NPM_TOKEN: "npm" } });
+  it.each([
+    ["empty", ""],
+    ["not set", undefined],
+  ])("deploys without a secrets file when every managed secret is %s", (_, value) => {
+    const { status, deployArgs } = run("deploy.sh", [], {
+      github: { NPM_TOKEN: "npm", RESEND_API_KEY: value, TURNSTILE_SECRET: value },
+    });
     expect(status).toBe(0);
     expect(deployArgs).not.toContain("--secrets-file");
   });
@@ -282,13 +330,6 @@ describe("deploy.sh contact settings", () => {
       { ...vars, PUBLIC_TURNSTILE_SITEKEY: "" },
       "TURNSTILE_SITEKEY",
     ],
-    // Skipped as a var because of the collision, and not a managed secret.
-    [
-      "a variable shadowed by a secret",
-      { ...allSecrets, CONTACT_TO_EMAIL: "secret@example.com" },
-      vars,
-      "TO_EMAIL",
-    ],
   ])("stops before wrangler on %s and names only that setting", (_, github, given, missing) => {
     const { status, deployArgs, stdout, stderr } = run("deploy.sh", [], {
       github,
@@ -308,7 +349,7 @@ describe("deploy.sh contact settings", () => {
     expect(names.filter((name) => error.includes(name))).toEqual(
       names.filter((name) => name.endsWith(missing)),
     );
-    for (const value of [...Object.values(vars), "secret@example.com", "re_123", "ts_456"]) {
+    for (const value of [...Object.values(vars), "re_123", "ts_456"]) {
       expect(stdout + stderr).not.toContain(value);
     }
   });
