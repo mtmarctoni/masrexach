@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.4.2](https://github.com/mtmarctoni/masrexach/compare/v1.4.1...v1.4.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **contact:** check that a person sends the form ([e05f0ac](https://github.com/mtmarctoni/masrexach/commit/e05f0ac918ad06780dada55c4dc28880d4ec57f0))
+* **contact:** count all addresses of one network as one sender ([726d445](https://github.com/mtmarctoni/masrexach/commit/726d44564130ed3c01641ef5e3bdd80537b9c4d9))
+* **contact:** stop sending an automatic email to the visitor ([3ba00b6](https://github.com/mtmarctoni/masrexach/commit/3ba00b6f1a783398e57f8a15b22329142a003137))
+* **contact:** try again when the check does not load ([c9a196f](https://github.com/mtmarctoni/masrexach/commit/c9a196f2c0342b6bccf216b1a196dacdd175ac39))
+* **legal:** explain the check of the contact form ([3aba429](https://github.com/mtmarctoni/masrexach/commit/3aba429de14a4c7a890afbae0dbd5bdef484a285))
+
 ## [1.4.1](https://github.com/mtmarctoni/masrexach/compare/v1.4.0...v1.4.1) (2026-12-26)
 
 
