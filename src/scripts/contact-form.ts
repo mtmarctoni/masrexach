@@ -1,4 +1,5 @@
 import { actions } from "astro:actions";
+import { loadTurnstile, withTurnstileToken } from "./turnstile";
 
 type StatusKind = "sending" | "success" | "error";
 
@@ -15,7 +16,8 @@ export function initContactForm(): void {
   const form = document.querySelector<HTMLFormElement>("[data-contact-form]");
   const status = document.querySelector<HTMLElement>("[data-contact-status]");
   const submit = document.querySelector<HTMLButtonElement>("[data-contact-submit]");
-  if (!form || !status || !submit) return;
+  const check = document.querySelector<HTMLElement>("[data-contact-check]");
+  if (!form || !status || !submit || !check) return;
 
   let strings: Partial<ContactStrings> = {};
   try {
@@ -125,6 +127,15 @@ export function initContactForm(): void {
     submit.textContent = strings.submit ?? "";
   };
 
+  form.addEventListener(
+    "focusin",
+    () => {
+      // Only a head start: a send downloads the script again if this fails.
+      if (check.dataset.sitekey) loadTurnstile().catch(() => {});
+    },
+    { once: true },
+  );
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     // Always ask the browser too: only reportValidity() shows the hints.
@@ -132,7 +143,11 @@ export function initContactForm(): void {
     if (!form.reportValidity() || !valid) return;
     setStatus("sending");
     try {
-      const { error: actionError } = await actions.sendContact(new FormData(form));
+      const data = new FormData(form);
+      const { error: actionError } = await withTurnstileToken(check, (token) => {
+        data.set("cf-turnstile-response", token);
+        return actions.sendContact(data);
+      });
       if (actionError) throw new Error("send failed");
       setStatus("success");
       form.reset();

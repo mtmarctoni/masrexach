@@ -16,8 +16,9 @@ contact Action in `src/actions/index.ts` and `/api/health` in
 `astro.config.mjs` owns the adapter, CSP, generated headers, sitemap integration,
 local fonts, and Tailwind's Vite plugin. Keep Tailwind under `vite.plugins`, not
 Astro integrations. `src/layouts/Base.astro` provides the shared page shell.
-Scripts and fonts are served locally; contact email goes from the Worker to
-Resend, not directly from a visitor's browser.
+Scripts and fonts are served locally, except Cloudflare's Turnstile script on the
+contact page. Only that page allows `https://challenges.cloudflare.com` in its CSP.
+Contact email goes from the Worker to Resend, not directly from a visitor's browser.
 
 ## Languages and public URLs
 
@@ -67,12 +68,30 @@ The Cloudflare `CONTACT_RATE_LIMITER` binding permits five submissions per sende
 per minute. `src/lib/rate-limit.ts` counts an IPv4 sender per address and an IPv6
 sender per /64 network. The counters are per-location/eventually consistent.
 Missing binding or client-IP header currently bypasses throttling; verify
-production bindings rather than relying on that development fallback. Turnstile
-is not implemented.
+production bindings rather than relying on that development fallback.
 
-`RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, and `CONTACT_TO_EMAIL` are required to
-send, but optional during builds/local browsing. They resolve server-side at
-runtime. `src/lib/email.ts` sends one email per message, to the owner only. It
+Cloudflare Turnstile checks that a person sends the message. The check runs when
+the visitor presses Send, once per send, and stays invisible unless Cloudflare
+wants a click. Catalan pages show it in Spanish, because Turnstile has no Catalan.
+`src/scripts/turnstile.ts` downloads Cloudflare's script at the first focus in the
+form and gets a token. The Action works in this order:
+
+1. Validate the input, including the token and the honeypot.
+2. Count the message against the limit of the sender.
+3. Stop if a setting is missing.
+4. Ask Cloudflare about the token (`src/lib/turnstile.ts`, at most 10 seconds).
+   The action must be `CONTACT_CHECK_ACTION` and the host name must be the host of
+   the request. If Cloudflare refuses or does not answer, the message is refused.
+5. Send the email.
+
+A refused check logs only the reason, never the token, the IP address or the secret.
+`PUBLIC_TURNSTILE_SITEKEY` is public and read at build time; `TURNSTILE_SECRET` is
+read at runtime in the Worker. Without the sitekey, the form refuses every message.
+Cloudflare's public test keys do not pass the check of the action and host name.
+
+`RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL`, and `TURNSTILE_SECRET`
+are required to send, but optional during builds/local browsing. They resolve
+server-side at runtime. `src/lib/email.ts` sends one email per message, to the owner only. It
 escapes user content in HTML and normalizes subject whitespace. The visitor gets
 no email; the page confirms the send. If the email fails, the submission fails.
 The email gets at most two attempts of 10 seconds, with one idempotency key.
@@ -119,8 +138,6 @@ claims or permission to change production:
 
 - **Owner confirmation:** editorial/native-language review of Catalan and English
   translations was recorded as pending. Confirm whether review has since happened.
-- **Owner decision:** consider Turnstile if honeypot/rate limiting is insufficient;
-  adding it requires server-side verification, not just a widget.
 - **Future enhancement:** review low-resolution artwork originals with the rights
   holders; do not upscale or invent detail as a substitute for better scans.
 - **Owner confirmation:** validate current sender-domain verification, recipient

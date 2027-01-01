@@ -93,11 +93,35 @@ GitHub Variables as runtime Worker vars. New runtime variables must be explicitl
 added to its allowlist. Build-time `PUBLIC_*` values and workflow credentials are
 not forwarded. Populated same-name secrets take precedence over vars.
 
+The contact form needs five settings in the GitHub environments:
+
+| Setting                    | Kind     | GitHub environments          | Used                       |
+| -------------------------- | -------- | ---------------------------- | -------------------------- |
+| `CONTACT_FROM_EMAIL`       | Variable | Production, Staging          | At run time, in the Worker |
+| `CONTACT_TO_EMAIL`         | Variable | Production, Staging          | At run time, in the Worker |
+| `RESEND_API_KEY`           | Secret   | Production, Staging          | At run time, in the Worker |
+| `TURNSTILE_SECRET`         | Secret   | Production, Staging          | At run time, in the Worker |
+| `PUBLIC_TURNSTILE_SITEKEY` | Variable | Production, Staging, Preview | At build time, in the page |
+
+`TURNSTILE_SECRET` and `PUBLIC_TURNSTILE_SITEKEY` are the two keys of one
+Cloudflare Turnstile widget, so set them together. Previews run on the staging
+Worker and its secrets: give Preview the same sitekey as Staging.
+
 A production deploy, including a rollback, stops before it changes anything if
-`CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL` or the `RESEND_API_KEY` secret has no
-usable value in GitHub. The error names what is missing, never a value. A
-`CONTACT_*` variable that shares its name with a secret counts as missing. Set
-the value in GitHub and re-run the job. Staging does not require these settings.
+one of these five settings has no usable value in GitHub. The error names what
+is missing, never a value. A `CONTACT_*` variable that shares its name with a
+secret counts as missing. Set the value in GitHub and run the deploy again. A
+new sitekey needs a new build, so re-run the whole deploy job.
+
+Staging does not require these settings. It deploys without the Turnstile keys,
+but its contact form then refuses every message.
+
+**Pass each secret by name.** `release-please.yml` calls `deploy-production.yml`,
+and a called workflow gets only the secrets that the caller passes, also when a
+secret exists only in the production environment. A secret that is not passed
+arrives empty. To add one, list it under `secrets:` in `release-please.yml`,
+under `workflow_call.secrets` in `deploy-production.yml`, and in
+`scripts/managed-secrets.sh`. Never use `secrets: inherit`.
 
 Deployment summaries log variable names, not values. Values stay in CLI `--var`
 arguments, which the pinned Wrangler version hides in its binding summary; a

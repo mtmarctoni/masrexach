@@ -11,6 +11,12 @@ export const getStaticPaths = localeRoutes;
 const { locale } = Astro.props;
 const dict = getDict(locale);
 
+// Here and not in ContactForm: the policy is written in the head, before the components render.
+// Destructured, because a call on `Astro` itself makes the type check lose the type of `locale`.
+const { csp } = Astro;
+csp?.insertDirective("frame-src https://challenges.cloudflare.com");
+csp?.insertScriptResource("https://challenges.cloudflare.com");
+
 const artworkIndex = Object.fromEntries(
   artworks.map((art) => [art.slug, { title: art.title, caption: art.caption[locale] }]),
 );

@@ -34,4 +34,5 @@ declare const __BUILD_SHA__: string;
 interface ImportMetaEnv {
   readonly PUBLIC_BUILD_TYPE?: string;
   readonly PUBLIC_BASE_URL?: string;
+  readonly PUBLIC_TURNSTILE_SITEKEY?: string;
 }

@@ -33,7 +33,7 @@ Open the local URL printed by Astro. Chromium is used to render social-sharing i
 
 ### Contact emails
 
-Email configuration is optional for browsing the site locally. To send contact emails, copy [`.dev.vars.example`](.dev.vars.example) to `.dev.vars`, supply a Resend API key and sender address, and set the recipient to your own test inbox. Restart the development server after changing these values.
+Email configuration is optional for browsing the site locally. To send contact emails, copy [`.dev.vars.example`](.dev.vars.example) to `.dev.vars`, supply a Resend API key, a Turnstile secret and a sender address, and set the recipient to your own test inbox. The matching public sitekey goes in `.env.local`. Restart the development server after changing these values.
 
 Keep `.dev.vars` private. Local values are not uploaded automatically, and testing the contact form with valid credentials sends real emails.
 

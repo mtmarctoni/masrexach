@@ -1,9 +1,15 @@
 import { ActionError, defineAction } from "astro:actions";
-import { CONTACT_FROM_EMAIL, CONTACT_TO_EMAIL, RESEND_API_KEY } from "astro:env/server";
+import {
+  CONTACT_FROM_EMAIL,
+  CONTACT_TO_EMAIL,
+  RESEND_API_KEY,
+  TURNSTILE_SECRET,
+} from "astro:env/server";
 import { env } from "cloudflare:workers";
 import { z } from "astro/zod";
 import { type ContactLead, sendContactNotification } from "../lib/email";
 import { rateLimitKey } from "../lib/rate-limit";
+import { verifyTurnstile } from "../lib/turnstile";
 
 /**
  * Per-sender throttle for the contact action: each message sends one email to
@@ -18,9 +24,10 @@ import { rateLimitKey } from "../lib/rate-limit";
  * header means local/dev — throttling every such client under one shared key
  * would lock out local testing without protecting anything.
  *
- * The honeypot field (`company`) is the other half of the defence: its schema
- * allows only the empty string, so a bot that fills it fails input validation
- * and never reaches the mail path.
+ * Two more checks guard the mail path. The honeypot field (`company`) allows
+ * only the empty string, so a bot that fills it fails input validation. The
+ * Turnstile token is checked with Cloudflare after this limit, so a sender over
+ * the limit causes no request to Cloudflare.
  */
 async function enforceRateLimit(request: Request): Promise<void> {
   const limiter = env.CONTACT_RATE_LIMITER;
@@ -49,6 +56,7 @@ export const server = {
         .max(4000),
       company: z.string().max(0).optional(),
       artwork: z.string().trim().max(100).optional(),
+      "cf-turnstile-response": z.string().min(1).max(2048),
     }),
     handler: async (input, context) => {
       if (input.company) {
@@ -57,11 +65,21 @@ export const server = {
 
       await enforceRateLimit(context.request);
 
-      // All three are required to send. They are deliberately optional in the
+      // All four are required to send. They are deliberately optional in the
       // env schema so builds and previews work unconfigured; the form reports
       // an error at submit time instead of failing the build.
-      if (!RESEND_API_KEY || !CONTACT_TO_EMAIL || !CONTACT_FROM_EMAIL) {
+      if (!RESEND_API_KEY || !CONTACT_TO_EMAIL || !CONTACT_FROM_EMAIL || !TURNSTILE_SECRET) {
         throw new ActionError({ code: "UNPROCESSABLE_CONTENT" });
+      }
+
+      const verified = await verifyTurnstile({
+        secret: TURNSTILE_SECRET,
+        token: input["cf-turnstile-response"],
+        hostname: new URL(context.request.url).hostname,
+        remoteIp: context.request.headers.get("CF-Connecting-IP") ?? undefined,
+      });
+      if (!verified) {
+        throw new ActionError({ code: "FORBIDDEN" });
       }
 
       const config = {

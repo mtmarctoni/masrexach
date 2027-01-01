@@ -7,6 +7,18 @@ const { sendContact } = vi.hoisted(() => ({
 }));
 vi.mock("astro:actions", () => ({ actions: { sendContact } }));
 
+const { loadTurnstile, withTurnstileToken } = vi.hoisted(() => {
+  let checks = 0;
+  return {
+    loadTurnstile: vi.fn(async () => {}),
+    withTurnstileToken: vi.fn(
+      async (_container: unknown, send: (token: string) => Promise<unknown>) =>
+        send(`token-${++checks}`),
+    ),
+  };
+});
+vi.mock("../src/scripts/turnstile", () => ({ loadTurnstile, withTurnstileToken }));
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -42,7 +54,7 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     addEventListener: vi.fn(),
   }));
   const shownHints: string[] = [];
-  let submitHandler: (event: { preventDefault(): void }) => Promise<void>;
+  const listeners: Record<string, (event: { preventDefault(): void }) => unknown> = {};
   const form = {
     dataset: {
       contactI18n,
@@ -61,8 +73,8 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     },
     querySelector: (selector: string) => elements[selector],
     querySelectorAll: () => fields,
-    addEventListener: (_name: string, handler: typeof submitHandler) => {
-      submitHandler = handler;
+    addEventListener: (name: string, handler: (typeof listeners)[string]) => {
+      listeners[name] = handler;
     },
     // Like a browser: shows the hint of the first wrong field, if there is one.
     reportValidity: () => {
@@ -84,12 +96,14 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
   };
   // The page renders the button disabled, until the script starts.
   const submitButton = { textContent: "Send", disabled: true };
+  const check = { dataset: { sitekey: "site-key" } };
   vi.stubGlobal("document", {
     querySelector: (selector: string) =>
       ({
         "[data-contact-form]": form,
         "[data-contact-status]": status,
         "[data-contact-submit]": submitButton,
+        "[data-contact-check]": check,
       })[selector],
   });
   vi.stubGlobal("window", { location: { search: query } });
@@ -113,11 +127,15 @@ function setup(query: string, locale: "es" | "ca" | "en" = "es", contactI18n = f
     status,
     colours,
     submitButton,
+    check,
     shownHints,
     fill: (name: string, value: string) => {
       for (const field of fields) if (field.name === name) field.value = value;
     },
-    submit: () => submitHandler({ preventDefault: vi.fn() }),
+    focus: () => listeners.focusin({ preventDefault: vi.fn() }),
+    submit: async () => {
+      await listeners.submit({ preventDefault: vi.fn() });
+    },
   };
 }
 
@@ -199,6 +217,7 @@ describe("sending", () => {
     form.fill(name, value);
     await form.submit();
     expect(form.shownHints).toEqual([hint]);
+    expect(withTurnstileToken).not.toHaveBeenCalled();
     expect(sendContact).not.toHaveBeenCalled();
 
     form.fill(name, name === "email" ? "ana@gmail.com" : "Ana");
@@ -211,5 +230,49 @@ describe("sending", () => {
     const form = setup("", "es", "{broken");
     await form.submit();
     expect(sendContact).toHaveBeenCalledOnce();
+  });
+});
+
+describe("visitor check", () => {
+  it("sends a different token with each message", async () => {
+    const form = setup("");
+    await form.submit();
+    await form.submit();
+    const tokens = sendContact.mock.calls.map(([data]) => data.get("cf-turnstile-response"));
+    expect(tokens).toEqual([expect.any(String), expect.any(String)]);
+    expect(tokens[0]).not.toBe(tokens[1]);
+    expect(withTurnstileToken.mock.calls[0][0]).toBe(form.check);
+  });
+
+  it("sends nothing after a failed check, and sends on a second try", async () => {
+    const form = setup("");
+    withTurnstileToken.mockRejectedValueOnce(new Error());
+
+    await form.submit();
+    expect(sendContact).not.toHaveBeenCalled();
+    expect(form.status.textContent).toBe("Not sent");
+    expect(form.submitButton).toEqual({ textContent: "Send", disabled: false });
+
+    await form.submit();
+    expect(sendContact).toHaveBeenCalledOnce();
+    expect(form.status.textContent).toBe("Sent");
+  });
+
+  it("downloads the script when the visitor enters the form, and ignores a failure", async () => {
+    const form = setup("");
+    expect(loadTurnstile).not.toHaveBeenCalled();
+
+    loadTurnstile.mockRejectedValueOnce(new Error());
+    form.focus();
+    expect(loadTurnstile).toHaveBeenCalledOnce();
+    await form.submit();
+    expect(form.status.textContent).toBe("Sent");
+  });
+
+  it("downloads nothing without a sitekey", () => {
+    const form = setup("");
+    form.check.dataset.sitekey = "";
+    form.focus();
+    expect(loadTurnstile).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,19 @@ describe("release configuration", () => {
     },
   );
 
+  it.each(["production", "staging", "preview"])(
+    "%s builds with the Turnstile sitekey of its own environment",
+    (environment) => {
+      const { jobs } = workflow(`deploy-${environment}`);
+      const builds = (Object.values(jobs) as Workflow[]).flatMap((job) =>
+        (job.steps ?? [])
+          .filter((s: Workflow) => String(s.run).includes("pnpm build"))
+          .map((s: Workflow) => [job.environment, s.env.PUBLIC_TURNSTILE_SITEKEY]),
+      );
+      expect(builds).toEqual([[environment, "${{ vars.PUBLIC_TURNSTILE_SITEKEY }}"]]);
+    },
+  );
+
   it("targets the apex in production smoke and CI builds", () => {
     expect(read(".github/workflows/deploy-production.yml")).toContain(
       "scripts/smoke.mjs https://masrexach.com",
@@ -142,6 +155,7 @@ describe("release to production wiring", () => {
     expect(caller()[0].secrets).toEqual({
       CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
       RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}",
+      TURNSTILE_SECRET: "${{ secrets.TURNSTILE_SECRET }}",
     });
   });
 });
@@ -163,7 +177,11 @@ describe("production deploy workflow", () => {
       release_tag: expect.objectContaining({ required: true, type: "string" }),
       release_sha: expect.objectContaining({ required: true, type: "string" }),
     });
-    expect(on.workflow_call.secrets.CLOUDFLARE_API_TOKEN.required).toBe(true);
+    expect(on.workflow_call.secrets).toEqual({
+      CLOUDFLARE_API_TOKEN: { required: true },
+      RESEND_API_KEY: { required: false },
+      TURNSTILE_SECRET: { required: true },
+    });
   });
 
   it("resolves the tag with the resolver, passing inputs only through env", () => {
