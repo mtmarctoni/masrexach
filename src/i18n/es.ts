@@ -173,8 +173,9 @@ const es: TranslationContent = {
       {
         heading: "Privacidad",
         paragraphs: [
-          "Este sitio no utiliza cookies de seguimiento ni herramientas de analítica. No se recogen datos de carácter personal salvo los que voluntariamente se facilitan a través del formulario de contacto.",
+          "Este sitio no utiliza cookies de seguimiento ni herramientas de analítica. No se recogen datos de carácter personal salvo los del formulario de contacto, que se explican a continuación.",
           "Los datos facilitados se utilizan únicamente para responder a la consulta — incluidas las consultas de adquisición de una obra, que incluyen la referencia de la obra de interés —, se conservan el tiempo necesario y no se ceden a terceros, salvo el proveedor de correo encargado del envío de los mensajes.",
+          "Para evitar los envíos automáticos, el formulario de contacto utiliza Turnstile, un servicio de Cloudflare. Al utilizar el formulario, Cloudflare recibe la dirección IP y datos técnicos del navegador y de la conexión, y los utiliza para comprobar que el mensaje lo envía una persona y para mejorar ese servicio. Más información: https://www.cloudflare.com/turnstile-privacy-policy/",
           "Puede ejercer sus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad dirigiéndose al titular del sitio a través del formulario de contacto de este sitio.",
         ],
       },
