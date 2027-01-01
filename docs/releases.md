@@ -120,7 +120,11 @@ but its contact form then refuses every message.
 use. `release-please.yml` calls `deploy-production.yml`, and a called workflow gets
 only the secrets that the caller passes, also when a secret exists only in the
 production environment. A secret that is not passed arrives empty, and an empty
-secret is deleted from the Worker. To add one, list it in all these places:
+secret is deleted from the Worker. If all of them are empty, the Worker keeps
+its secrets, because GitHub probably withheld the values. To really remove them,
+run `wrangler secret delete` for each one.
+
+To add a secret, list it in all these places:
 
 - `scripts/managed-secrets.sh`.
 - The `env` of "Deploy Worker" and of "Remove stale secrets", in both
