@@ -91,7 +91,8 @@ Rollback caveats:
 `deploy.sh` forwards only `CONTACT_FROM_EMAIL` and `CONTACT_TO_EMAIL` from
 GitHub Variables as runtime Worker vars. New runtime variables must be explicitly
 added to its allowlist. Build-time `PUBLIC_*` values and workflow credentials are
-not forwarded. Populated same-name secrets take precedence over vars.
+not forwarded. Never add the name of a secret to the allowlist: Wrangler replaces
+the secret with the variable, without a warning.
 
 The contact form needs five settings in the GitHub environments:
 
@@ -109,19 +110,26 @@ Worker and its secrets: give Preview the same sitekey as Staging.
 
 A production deploy, including a rollback, stops before it changes anything if
 one of these five settings has no usable value in GitHub. The error names what
-is missing, never a value. A `CONTACT_*` variable that shares its name with a
-secret counts as missing. Set the value in GitHub and run the deploy again. A
+is missing, never a value. Set the value in GitHub and run the deploy again. A
 new sitekey needs a new build, so re-run the whole deploy job.
 
 Staging does not require these settings. It deploys without the Turnstile keys,
 but its contact form then refuses every message.
 
-**Pass each secret by name.** `release-please.yml` calls `deploy-production.yml`,
-and a called workflow gets only the secrets that the caller passes, also when a
-secret exists only in the production environment. A secret that is not passed
-arrives empty. To add one, list it under `secrets:` in `release-please.yml`,
-under `workflow_call.secrets` in `deploy-production.yml`, and in
-`scripts/managed-secrets.sh`. Never use `secrets: inherit`.
+**Pass each secret by name.** The deploy scripts get only the secrets that they
+use. `release-please.yml` calls `deploy-production.yml`, and a called workflow gets
+only the secrets that the caller passes, also when a secret exists only in the
+production environment. A secret that is not passed arrives empty, and an empty
+secret is deleted from the Worker. To add one, list it in all these places:
+
+- `scripts/managed-secrets.sh`.
+- The `env` of "Deploy Worker" and of "Remove stale secrets", in both
+  `deploy-staging.yml` and `deploy-production.yml`.
+- `workflow_call.secrets` in `deploy-production.yml`.
+- `secrets:` in `release-please.yml`.
+
+`pnpm verify` fails if one of them is missing. Never use `secrets: inherit` or
+`toJSON(secrets)`.
 
 Deployment summaries log variable names, not values. Values stay in CLI `--var`
 arguments, which the pinned Wrangler version hides in its binding summary; a
@@ -153,8 +161,8 @@ and write and add `permission-issues: write` to the token step in
 `.github/workflows/release-please.yml`.
 
 The App credentials never reach the Worker: `deploy.sh` skips `RELEASE_APP_*`
-variables, only the secrets in `scripts/managed-secrets.sh` are uploaded, and
-the production deploy receives secrets explicitly, never `secrets: inherit`.
+variables, and the deploy scripts get only the secrets that they use, so never
+the App's private key.
 
 ## Historical bootstrap
 
