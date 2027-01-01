@@ -14,7 +14,8 @@ set -euo pipefail
 # full sync, for updating secrets without a deploy.
 #
 # Required env:
-#   SECRETS_CONTEXT  — ${{ toJSON(secrets) }} (JSON object of all available secrets)
+#   Every managed secret, each in a variable with its own name (empty when
+#   GitHub has no value for it)
 #   CLOUDFLARE_API_TOKEN
 #   CLOUDFLARE_ACCOUNT_ID
 #
@@ -24,7 +25,7 @@ set -euo pipefail
 #   ALLOW_LOCAL_DEPLOY — set to 1 to run a full sync outside GitHub Actions
 #
 # Usage:
-#   SECRETS_CONTEXT='{"KEY":"val",...}' ./scripts/sync-secrets.sh [--prune] [--env staging]
+#   NAME=value OTHER_NAME=value ./scripts/sync-secrets.sh [--prune] [--env staging]
 
 # shellcheck source=scripts/managed-secrets.sh
 source "$(dirname "${BASH_SOURCE[0]}")/managed-secrets.sh"
@@ -54,7 +55,8 @@ fi
 ENV_ARGS=(${ENV_ARGS[@]+"${ENV_ARGS[@]}"})
 
 MANAGED_JSON=$(managed_secrets_names_json)
-GITHUB_SECRETS=$(echo "$SECRETS_CONTEXT" | managed_secrets_from_context)
+GITHUB_SECRETS=$(managed_secrets_from_env)
+unset "${MANAGED_SECRETS[@]}" # wrangler gets them only on standard input
 
 # Existing Worker secrets (may fail on first deploy or when none exist).
 EXISTING=$(run_wrangler secret list ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} 2>/dev/null || echo '[]')
@@ -70,14 +72,14 @@ if [ -n "$UNMANAGED" ]; then
   echo "         Add them to scripts/managed-secrets.sh, or delete them with 'wrangler secret delete'." >&2
 fi
 
-# Safety valve: no managed secret in context while the Worker has managed ones
-# almost always means the secrets context was withheld (Dependabot-triggered
+# Safety valve: no managed secret with a value while the Worker has managed ones
+# almost always means that GitHub withheld the secrets (Dependabot-triggered
 # run, permissions change), not a deliberate deletion. Never mass-delete.
 EXISTING_MANAGED=$(echo "$EXISTING" | jq -c --argjson managed "$MANAGED_JSON" \
   '[.[].name | select(. as $n | $managed | index($n))]')
 if [ "$GITHUB_SECRETS" = "{}" ]; then
   if [ "$(echo "$EXISTING_MANAGED" | jq 'length')" -gt 0 ]; then
-    echo "WARNING: no managed secrets in the GitHub context but the Worker has some — skipping sync." >&2
+    echo "WARNING: no managed secret has a value in GitHub but the Worker has some — skipping sync." >&2
     echo "         To really delete them, run 'wrangler secret delete' manually." >&2
   else
     echo "No secrets to sync."
@@ -88,12 +90,11 @@ fi
 # Build sync JSON:
 # - managed secrets with a GitHub value -> their values (create/update), unless pruning
 # - managed secrets on the Worker but not in GitHub -> null (delete)
-SYNC_JSON=$(jq -n \
-  --argjson github "$GITHUB_SECRETS" \
+SYNC_JSON=$(echo "$GITHUB_SECRETS" | jq \
   --argjson existing "$EXISTING_MANAGED" \
   --argjson prune "$PRUNE" \
-  '(if $prune then {} else $github end) as $base
-   | reduce $existing[] as $n ($base;
+  '. as $github
+   | reduce $existing[] as $n (if $prune then {} else $github end;
        if $github | has($n) then . else .[$n] = null end)')
 
 if [ "$SYNC_JSON" = "{}" ]; then

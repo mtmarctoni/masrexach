@@ -56,7 +56,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           VARS_CONTEXT: ${{ toJSON(vars) }}
-          SECRETS_CONTEXT: ${{ toJSON(secrets) }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
 
       # deploy.sh uploads the managed secrets with the deploy; this only deletes
       # managed secrets that were removed from GitHub (no write otherwise).
@@ -65,7 +66,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          SECRETS_CONTEXT: ${{ toJSON(secrets) }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
 
       # Verification failures fail this deployment job. The smoke script retries
       # health checks to allow for Worker version propagation.
