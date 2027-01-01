@@ -1,6 +1,7 @@
 import { CONTACT_CHECK_ACTION } from "../data/site";
 
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 120_000;
 /** Turnstile needs this width for its normal layout. */
 const FLEXIBLE_MIN_WIDTH = 300;
@@ -26,19 +27,23 @@ interface TurnstileApi {
 }
 
 let download: Promise<TurnstileApi> | undefined;
+let failedDownloads = 0;
 
-/** Downloads Cloudflare's script once. After a failed download, the next call tries again. */
-export function loadTurnstile(): Promise<TurnstileApi> {
-  download ??= new Promise<TurnstileApi>((resolve, reject) => {
+function downloadScript(): Promise<TurnstileApi> {
+  return new Promise((resolve, reject) => {
     const script = document.createElement("script");
     const fail = (): void => {
-      download = undefined;
       script.remove();
       reject(new Error("Turnstile did not load"));
     };
-    script.src = SCRIPT_URL;
+    // A download that hangs fires no event, and would block every later send.
+    const timer = setTimeout(fail, DOWNLOAD_TIMEOUT_MS);
+    // With the same address, a browser waits for the stuck download again.
+    // `_cb` is the parameter that Cloudflare's script adds when it reloads itself.
+    script.src = failedDownloads ? `${SCRIPT_URL}&_cb=${failedDownloads}` : SCRIPT_URL;
     script.async = true;
     script.addEventListener("load", () => {
+      clearTimeout(timer);
       const { turnstile } = window as Window & { turnstile?: TurnstileApi };
       // Some blockers answer with an empty script instead of an error.
       if (turnstile) resolve(turnstile);
@@ -46,6 +51,15 @@ export function loadTurnstile(): Promise<TurnstileApi> {
     });
     script.addEventListener("error", fail);
     document.head.append(script);
+  });
+}
+
+/** Downloads Cloudflare's script once. After a failed download, the next call tries again. */
+export function loadTurnstile(): Promise<TurnstileApi> {
+  download ??= downloadScript().catch((error) => {
+    download = undefined;
+    failedDownloads += 1;
+    throw error;
   });
   return download;
 }
@@ -61,40 +75,29 @@ export async function withTurnstileToken<T>(
   let removeWidget: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    const turnstile = await loadTurnstile();
     const token = await new Promise<string>((resolve, reject) => {
-      let timedOut = false;
-      // Starts before the download, because that can hang too.
-      timer = setTimeout(() => {
-        timedOut = true;
-        reject(new Error("Turnstile gave no answer"));
-      }, CHECK_TIMEOUT_MS);
-
-      const check = async (): Promise<void> => {
-        const turnstile = await loadTurnstile();
-        if (timedOut) return;
-        const widgetId = turnstile.render(container, {
-          sitekey,
-          language,
-          action: CONTACT_CHECK_ACTION,
-          appearance: "interaction-only",
-          theme: "light",
-          size: container.clientWidth < FLEXIBLE_MIN_WIDTH ? "compact" : "flexible",
-          retry: "never",
-          "response-field": false,
-          callback: resolve,
-          "error-callback": (code) => {
-            reject(new Error(`Turnstile failed: ${code}`));
-            // Tells Turnstile that the error is handled.
-            return true;
-          },
-          "timeout-callback": () => reject(new Error("Turnstile timed out")),
-          "unsupported-callback": () =>
-            reject(new Error("Turnstile does not support this browser")),
-        });
-        if (!widgetId) throw new Error("Turnstile did not render");
-        removeWidget = () => turnstile.remove(widgetId);
-      };
-      check().catch(reject);
+      timer = setTimeout(() => reject(new Error("Turnstile gave no answer")), CHECK_TIMEOUT_MS);
+      const widgetId = turnstile.render(container, {
+        sitekey,
+        language,
+        action: CONTACT_CHECK_ACTION,
+        appearance: "interaction-only",
+        theme: "light",
+        size: container.clientWidth < FLEXIBLE_MIN_WIDTH ? "compact" : "flexible",
+        retry: "never",
+        "response-field": false,
+        callback: resolve,
+        "error-callback": (code) => {
+          reject(new Error(`Turnstile failed: ${code}`));
+          // Tells Turnstile that the error is handled.
+          return true;
+        },
+        "timeout-callback": () => reject(new Error("Turnstile timed out")),
+        "unsupported-callback": () => reject(new Error("Turnstile does not support this browser")),
+      });
+      if (!widgetId) throw new Error("Turnstile did not render");
+      removeWidget = () => turnstile.remove(widgetId);
     });
     return await send(token);
   } finally {

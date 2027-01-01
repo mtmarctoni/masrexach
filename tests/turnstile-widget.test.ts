@@ -139,8 +139,8 @@ describe("withTurnstileToken", () => {
 
   it("rejects when the download hangs, and renders nothing if it ends later", async () => {
     const result = withTurnstileToken(container(), async () => {});
-    const rejected = expect(result).rejects.toThrow("no answer");
-    await vi.advanceTimersByTimeAsync(120_000);
+    const rejected = expect(result).rejects.toThrow("did not load");
+    await vi.advanceTimersByTimeAsync(30_000);
     await rejected;
 
     finishDownload();
@@ -166,8 +166,10 @@ describe("loadTurnstile", () => {
     finishDownload();
     const [first, second] = await Promise.all(calls);
     expect(first).toBe(second);
+    await vi.advanceTimersByTimeAsync(30_000);
     await loadTurnstile();
     expect(scripts.map((script) => script.src)).toEqual([SCRIPT_URL]);
+    expect(scripts[0].remove).not.toHaveBeenCalled();
   });
 
   // A blocker can also answer with an empty script: it loads and defines nothing.
@@ -181,5 +183,39 @@ describe("loadTurnstile", () => {
     expect(scripts).toHaveLength(2);
     finishDownload(scripts[1]);
     await expect(retry).resolves.toBe(page.turnstile);
+  });
+
+  it("tries again after a download that hangs for 30 seconds", async () => {
+    const stuck = loadTurnstile();
+    stuck.catch(() => {});
+    await vi.advanceTimersByTimeAsync(29_999);
+    loadTurnstile().catch(() => {});
+    expect(scripts).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const retry = loadTurnstile();
+    expect(scripts).toHaveLength(2);
+    await expect(stuck).rejects.toThrow("did not load");
+    expect(scripts[0].remove).toHaveBeenCalledOnce();
+
+    // The old request can still end later. It must not drop the new download.
+    scripts[0].emit("error");
+    finishDownload(scripts[1]);
+    await expect(retry).resolves.toBe(page.turnstile);
+    await loadTurnstile();
+    expect(scripts).toHaveLength(2);
+  });
+
+  // With the same address, the browser would wait for the stuck request again.
+  it("uses a new address after each failed download", async () => {
+    for (let i = 0; i < 3; i++) {
+      loadTurnstile().catch(() => {});
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+    expect(scripts.map((script) => script.src)).toEqual([
+      SCRIPT_URL,
+      `${SCRIPT_URL}&_cb=1`,
+      `${SCRIPT_URL}&_cb=2`,
+    ]);
   });
 });
