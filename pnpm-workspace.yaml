@@ -13,16 +13,20 @@ overrides:
   # Astro Doctor / ESLint. Leave LHCI's unaffected legacy majors alone.
   # 2026-12-25: raised for GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c (glob)
   # and GHSA-cf2h-pxjq-68xw, GHSA-3924-r96c-gp9w (minimatch).
-  glob@13: ^14.0.6
-  minimatch@10: ^11.0.10
+  # 2027-01-01: raised for GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3 (glob, no
+  # fix in 14) and GHSA-69rp-mmxg-f33g, GHSA-p9q2-3w37-w9wr (minimatch).
+  glob@13: ^15.0.14
+  minimatch@10: ^11.0.25
   # 2026-12-25: svgo 4.1.0 (via astro) still asks for css-select 6 and css-what 7.
   # css-select 7 brings the fixed domutils 4 (GHSA-42h4-gpjh-8xhf,
   # GHSA-67qx-9g9r-35qr); css-what needs >=8.1.0 (GHSA-2xp8-p559-r942).
   css-select@6: ^7.0.0
   css-what@7: ^8.1.0
   # 2026-12-25: miniflare and @cloudflare/vite-plugin pin ws below the fixed
-  # 8.23.0 (GHSA-37g9-w4hg-h9qr).
-  ws@8: ^8.23.0
+  # 8.23.0 (GHSA-37g9-w4hg-h9qr). 2027-01-01: raised to 8.23.4 for
+  # GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234 and
+  # GHSA-w7p6-25gg-jppr.
+  ws@8: ^8.23.4
   qs: ^6.16.1
   undici@7: ^7.30.1
   # get-uri still requests basic-ftp 5; 6 preserves its CommonJS Client API
