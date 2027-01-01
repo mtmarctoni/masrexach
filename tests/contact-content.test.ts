@@ -37,4 +37,13 @@ describe("contact privacy", () => {
     expect(dict.contact).toHaveProperty("invitation");
     expect(dict.contact).not.toHaveProperty("phoneTitle");
   });
+
+  it.each([
+    ["Privacidad", es],
+    ["Privadesa", ca],
+    ["Privacy", en],
+  ])("names the service that checks the form in the section %s", (heading, dict) => {
+    const section = dict.legal.sections.find((candidate) => candidate.heading === heading);
+    expect(section?.paragraphs.join("\n")).toMatch(/Turnstile.*Cloudflare/);
+  });
 });

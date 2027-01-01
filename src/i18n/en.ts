@@ -172,8 +172,9 @@ const en: TranslationContent = {
       {
         heading: "Privacy",
         paragraphs: [
-          "This site does not use tracking cookies or analytics tools. No personal data is collected other than what is voluntarily provided through the contact form.",
+          "This site does not use tracking cookies or analytics tools. No personal data is collected other than through the contact form, as explained below.",
           "The data provided is used solely to reply to your enquiry — including purchase enquiries, which include the reference of the work of interest —, is kept for as long as necessary and is not shared with third parties, except for the email provider in charge of sending the messages.",
+          "To prevent automated messages, the contact form uses Turnstile, a Cloudflare service. When you use the form, Cloudflare receives your IP address and technical details of your browser and connection, and uses them to check that a person is sending the message and to improve that service. More information: https://www.cloudflare.com/turnstile-privacy-policy/",
           "You may exercise your rights of access, rectification, erasure, objection, restriction and portability by contacting the site owner through the contact form on this site.",
         ],
       },

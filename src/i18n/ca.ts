@@ -173,8 +173,9 @@ const ca: TranslationContent = {
       {
         heading: "Privadesa",
         paragraphs: [
-          "Aquest lloc no utilitza cookies de seguiment ni eines d'analítica. No es recullen dades de caràcter personal excepte les que voluntàriament es faciliten a través del formulari de contacte.",
+          "Aquest lloc no utilitza cookies de seguiment ni eines d'analítica. No es recullen dades de caràcter personal excepte les del formulari de contacte, que s'expliquen a continuació.",
           "Les dades facilitades s'utilitzen únicament per respondre a la consulta — incloses les consultes d'adquisició d'una obra, que inclouen la referència de l'obra d'interès —, es conserven el temps necessari i no es cedeixen a tercers, excepte al proveïdor de correu encarregat de l'enviament dels missatges.",
+          "Per evitar els enviaments automàtics, el formulari de contacte utilitza Turnstile, un servei de Cloudflare. En utilitzar el formulari, Cloudflare rep l'adreça IP i dades tècniques del navegador i de la connexió, i les utilitza per comprovar que el missatge l'envia una persona i per millorar aquest servei. Més informació: https://www.cloudflare.com/turnstile-privacy-policy/",
           "Podeu exercir els vostres drets d'accés, rectificació, supressió, oposició, limitació i portabilitat adreçant-vos al titular del lloc a través del formulari de contacte d'aquest lloc.",
         ],
       },
