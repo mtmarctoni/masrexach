@@ -2,18 +2,16 @@ import { ActionError, defineAction } from "astro:actions";
 import { CONTACT_FROM_EMAIL, CONTACT_TO_EMAIL, RESEND_API_KEY } from "astro:env/server";
 import { env } from "cloudflare:workers";
 import { z } from "astro/zod";
-import { getDict, type Locale } from "../i18n";
-import { type ContactLead, sendContactEmails } from "../lib/email";
+import { type ContactLead, sendContactNotification } from "../lib/email";
 import { rateLimitKey } from "../lib/rate-limit";
 
 /**
- * Per-sender throttle for the contact action: it relays email to a
- * caller-supplied address, so without a cap the endpoint is a spam relay and
- * burns the Resend quota. Backed by the Cloudflare rate-limit binding declared
- * in `wrangler.jsonc` (5 submissions / 60s / `rateLimitKey`), which counts at
- * the edge and so survives cold starts and isolate churn. Its counters are
- * per-location and eventually consistent — fine for abuse prevention, not for
- * accounting.
+ * Per-sender throttle for the contact action: each message sends one email to
+ * the site owner, so the cap protects that inbox and the Resend quota. Backed
+ * by the Cloudflare rate-limit binding declared in `wrangler.jsonc`
+ * (5 submissions / 60s / `rateLimitKey`), which counts at the edge and so
+ * survives cold starts and isolate churn. Its counters are per-location and
+ * eventually consistent — fine for abuse prevention, not for accounting.
  *
  * Fails open when the binding or the client IP is unavailable: Cloudflare only
  * attaches `CF-Connecting-IP` to requests that reach the edge, so a missing
@@ -51,7 +49,6 @@ export const server = {
         .max(4000),
       company: z.string().max(0).optional(),
       artwork: z.string().trim().max(100).optional(),
-      lang: z.enum(["es", "ca", "en"]).optional(),
     }),
     handler: async (input, context) => {
       if (input.company) {
@@ -80,29 +77,7 @@ export const server = {
         artwork: input.artwork || undefined,
       };
 
-      const locale: Locale = input.lang ?? "es";
-      const f = getDict(locale).contact.form;
-
-      // Cloudflare's ExecutionContext: lets the courtesy confirmation finish
-      // after the response is sent. Absent outside workerd, where the helper
-      // falls back to awaiting it inline.
-      const { cfContext } = context.locals;
-      const waitUntil = cfContext ? cfContext.waitUntil.bind(cfContext) : undefined;
-
-      await sendContactEmails(
-        config,
-        lead,
-        {
-          subject: f.confirmationSubject,
-          heading: f.confirmationHeading,
-          greeting: f.confirmationGreeting,
-          body: f.confirmationBody,
-          artworkLabel: f.confirmationArtworkLabel,
-          messageLabel: f.confirmationMessageLabel,
-          signature: f.confirmationSignature,
-        },
-        waitUntil,
-      );
+      await sendContactNotification(config, lead);
 
       return { ok: true };
     },

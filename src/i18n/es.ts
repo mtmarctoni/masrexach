@@ -151,14 +151,6 @@ const es: TranslationContent = {
       error: "No se ha podido enviar el mensaje. Inténtalo de nuevo.",
       invalidEmail: "Introduce un correo electrónico válido.",
       required: "Este campo es obligatorio.",
-      confirmationSubject: "Hemos recibido tu consulta — masrexach.com",
-      confirmationHeading: "Tu mensaje ha sido enviado",
-      confirmationGreeting: "Hola {name},",
-      confirmationBody:
-        "Gracias por contactarnos. Hemos recibido tu consulta y te responderemos pronto.",
-      confirmationArtworkLabel: "Obra de interés:",
-      confirmationMessageLabel: "Tu mensaje:",
-      confirmationSignature: "— Antoni Mas Rexach",
     },
   },
   legal: {

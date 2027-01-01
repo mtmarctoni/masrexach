@@ -56,7 +56,7 @@ and [image performance](image-performance.md), including synchronization of
 
 `src/components/ContactForm.astro` and `src/scripts/contact-form.ts` submit to
 the `sendContact` Astro Action. The server validates name (1–200 characters),
-email (at most 320), message (1–4000), optional artwork (at most 100), and locale.
+email (at most 320), message (1–4000), and optional artwork (at most 100).
 A line break in the message counts as one character. The `maxlength` values in
 the form repeat these limits; change both together. The submit button stays
 disabled until the script runs, and `<noscript>` shows the email address.
@@ -72,12 +72,12 @@ is not implemented.
 
 `RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, and `CONTACT_TO_EMAIL` are required to
 send, but optional during builds/local browsing. They resolve server-side at
-runtime. `src/lib/email.ts` sends an owner notification and a localized courtesy
-confirmation, escapes user content in HTML, and normalizes subject whitespace.
-Notification failure fails the submission; confirmation failure does not.
-Each email gets at most two attempts of 10 seconds, with one idempotency key.
+runtime. `src/lib/email.ts` sends one email per message, to the owner only. It
+escapes user content in HTML and normalizes subject whitespace. The visitor gets
+no email; the page confirms the send. If the email fails, the submission fails.
+The email gets at most two attempts of 10 seconds, with one idempotency key.
 HTTP 429, 5xx, network errors, and timeouts are retried. A failed email logs only
-its type and the HTTP status, `timeout`, or `network error`, never personal data.
+the HTTP status, `timeout`, or `network error`, never personal data.
 Configured manual testing sends real email; use a test inbox and isolated keys.
 
 ## SEO, indexing, and social cards
