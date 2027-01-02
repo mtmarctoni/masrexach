@@ -37,9 +37,10 @@ see [release conventions](releases.md).
 
 `src/data/artworks.ts` owns the 25 artwork records, localized captions, featured
 selection, status (`available`, `sold`, `nfs`), and adjacent-artwork helpers.
-Slugs derive from image basenames: `07-albufera.jpg` produces
-`/catalogo/07-albufera/` (and localized equivalents). Renaming a source image can
-therefore change a public URL; treat it as a routing change, not file cleanup.
+Each record has its own `slug`: `albufera` produces `/catalogo/albufera/` (and
+localized equivalents). The title and the image filename do not affect the URL.
+Changing a `slug` changes a public URL, so it needs a redirect; see
+[legacy painting URLs](legacy-redirects.md).
 
 The homepage links featured works to individual artwork pages. The catalogue
 groups works by availability; detail pages show the image, caption, status,
