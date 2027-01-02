@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.3](https://github.com/mtmarctoni/masrexach/compare/v1.4.2...v1.4.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **a11y:** name each language in full for screen readers ([0431419](https://github.com/mtmarctoni/masrexach/commit/0431419c7240698350ca89fc6c07ed2ec6a715c1))
+* **catalogo:** write five painting titles like the others ([d55b2c1](https://github.com/mtmarctoni/masrexach/commit/d55b2c15a6d4d863583f77bfbe56abaee331edb4))
+
 ## [1.4.2](https://github.com/mtmarctoni/masrexach/compare/v1.4.1...v1.4.2) (2027-01-01)
 
 
