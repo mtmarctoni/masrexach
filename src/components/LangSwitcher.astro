@@ -25,7 +25,7 @@ const locales: Array<{ code: Locale; label: string }> = [
           class="inline-flex rounded-sm px-2 py-1 font-semibold text-accent-strong"
           aria-current="true"
         >
-          {label}
+          {label} <span class="sr-only">{getDict(code).langName}</span>
         </span>
       ) : (
         <a
@@ -33,7 +33,7 @@ const locales: Array<{ code: Locale; label: string }> = [
           lang={code}
           class="inline-flex rounded-sm px-2 py-1 text-ink-soft motion-safe:transition-colors hover:text-accent-strong"
         >
-          {label}
+          {label} <span class="sr-only">{getDict(code).langName}</span>
         </a>
       ),
     )
