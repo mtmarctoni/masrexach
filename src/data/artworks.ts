@@ -220,7 +220,7 @@ const base: ArtworkBase[] = [
   ),
   a(
     21,
-    "RINCÓN JARDÍN",
+    "Rincón jardín",
     "rincon-jardin",
     "Óleo sobre tela 60 x 60 cm.",
     "Oli sobre tela 60 x 60 cm.",
@@ -228,7 +228,7 @@ const base: ArtworkBase[] = [
   ),
   a(
     22,
-    "CIPRESES EN EL LAGO",
+    "Cipreses en el lago",
     "cipreses-en-el-lago",
     "Óleo sobre tela 40 x 100 cm.",
     "Oli sobre tela 40 x 100 cm.",
@@ -236,7 +236,7 @@ const base: ArtworkBase[] = [
   ),
   a(
     23,
-    "CASA Y BUGAMBILIA",
+    "Casa y bugambilia",
     "casa-y-bugambilia",
     "Óleo sobre tela 61 x 50 cm.",
     "Oli sobre tela 61 x 50 cm.",
@@ -244,7 +244,7 @@ const base: ArtworkBase[] = [
   ),
   a(
     24,
-    "BADALUC",
+    "Badaluc",
     "badaluc",
     "Óleo sobre tela 60 x 60 cm.",
     "Oli sobre tela 60 x 60 cm.",
@@ -252,7 +252,7 @@ const base: ArtworkBase[] = [
   ),
   a(
     25,
-    "ATARDECER",
+    "Atardecer",
     "atardecer",
     "Óleo sobre tela 73 x 60 cm.",
     "Oli sobre tela 73 x 60 cm.",
