@@ -17,12 +17,7 @@
       "!CHANGELOG.md",
       "!.agents/skills",
       "!docs/plan/source-snapshot",
-      "!design-variants",
-      "!comparison.html",
-      "!lighthouse-old",
-      "!lighthouse-new",
-      "!lighthouse-old-mobile",
-      "!lighthouse-new-mobile"
+      "!design-variants"
     ]
   },
   "formatter": {
