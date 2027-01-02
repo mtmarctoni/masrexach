@@ -47,7 +47,7 @@
     "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "^2.6.12",
     "@lhci/cli": "^0.18.0",
-    "@santi020k/astro-doctor": "^1.7.0",
+    "@santi020k/astro-doctor": "^2.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "knip": "^6.58.0",
     "playwright": "1.66.1",
