@@ -68,6 +68,12 @@ describe("artwork page titles", () => {
   });
 });
 
+describe("artwork titles", () => {
+  it("writes no title in capitals", () => {
+    for (const art of artworks) expect(art.title).not.toBe(art.title.toUpperCase());
+  });
+});
+
 describe("artwork captions", () => {
   it("spells Óleo with the Spanish accent", () => {
     for (const art of artworks) expect(art.caption.es).not.toContain("Òleo");
